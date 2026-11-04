@@ -30,9 +30,9 @@ const FOUNDER_PORTRAIT =
   "https://res.cloudinary.com/dihev9qxc/image/upload/v1782112531/WhatsApp_Image_2026-06-21_at_14.34.01_kskchp.jpg";
 
 export const heroSlides = [
-  { eyebrow: "Nirmala Foundation · Nepal", title: "More than support — we build belonging.", text: "Empowering communities, breaking barriers, and inspiring futures for people with disabilities across Nepal.", image: P(12, 1600), order: 0 },
+  { eyebrow: "Nirmala Foundation · Nepal", title: "Let no one sit on the sideline.", text: "Fostering a diverse and inclusive society with equal opportunities for all.", image: "https://res.cloudinary.com/jrztjf3x/image/upload/f_auto,q_auto,w_1600/v1793804115/nirmala/hero-sideline.jpg", order: 0 },
   { eyebrow: "Adaptive Sports", title: "Every person deserves a place to play.", text: "From wheelchair basketball to para-badminton, sport is how many Nepalis with disabilities step into public life.", image: P(4, 1600), order: 1 },
-  { eyebrow: "Inclusion is a right", title: "Breaking barriers, inspiring futures.", text: "Globally, 1 in 6 people live with a disability. We build the pathways that turn ability into opportunity.", image: P(14, 1600), order: 2 },
+  { eyebrow: "Inclusion is a right", title: "Diversity, Equity & Inclusion.", text: "Globally, 1 in 6 people live with a disability. We build the pathways that turn ability into opportunity.", image: "https://res.cloudinary.com/jrztjf3x/image/upload/f_auto,q_auto,w_1600/v1793804117/nirmala/hero-amputee-football.jpg", order: 2 },
 ];
 
 export const impactStats = [
@@ -141,8 +141,8 @@ export const settings = {
     founderImage: "",
     founderStory: "<p>Founded in January 2024 by Nirmala Bhandari — a woman with a disability whose own life is the reason this organisation exists.</p>",
     founderHonours: ["National wheelchair basketball player", "Para-powerlifter", "Miss Disability Queen", "D-30 Disability Impact List 2025"],
-    mission: "To empower people with disabilities in Nepal through inclusive sports, arts, education, and mobility.",
-    vision: "A Nepal where every person — regardless of ability — belongs, contributes, and thrives.",
+    mission: "Foster a diverse and inclusive society with equal opportunities for all.",
+    vision: "Celebrate Diversity, Equity and Inclusion with universal wellbeing and mobility.",
     values: "Dignity, accessibility, joy, community, and unwavering advocacy.",
   },
   contact: {

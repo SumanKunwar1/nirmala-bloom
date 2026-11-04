@@ -115,7 +115,7 @@ function ProgramsPage() {
       <nav
         ref={navRef}
         aria-label="Programme index"
-        className="sticky top-[74px] z-30 mt-14 md:mt-20 border-y border-border bg-background/90 backdrop-blur-xl"
+        className="sticky top-[var(--header-h)] z-30 mt-14 md:mt-20 border-y border-border bg-background/90 backdrop-blur-xl"
       >
         <div className="shell">
           <div ref={barRef} className="relative flex gap-1 overflow-x-auto py-2.5 no-scrollbar">

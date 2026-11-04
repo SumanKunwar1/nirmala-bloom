@@ -5,18 +5,21 @@ import { imgs } from "@/lib/images";
 import { useContent } from "@/lib/admin/context";
 
 const values = [
-  { label: "Dignity", text: "Every person, every ability — treated with respect, never pity." },
   {
-    label: "Inclusion",
-    text: "Built into every programme from day one, not added as an afterthought.",
+    label: "Inclusion & Equality",
+    text: "Everyone deserves equal opportunities, participation, and a sense of belonging.",
   },
   {
-    label: "Lived experience",
-    text: "Led by people with disabilities, so the work answers real needs.",
+    label: "Empowerment",
+    text: "Building confidence, independence, leadership, and opportunities for everyone to reach their full potential.",
   },
   {
-    label: "Joy",
-    text: "Belonging that feels alive — celebrated, shared and visible in public life.",
+    label: "Players and People First",
+    text: "Putting players and people at the heart of everything we do, prioritising their voices, needs, well-being, dignity, and opportunities.",
+  },
+  {
+    label: "Lived Experience",
+    text: "Valuing the voices, knowledge, and experiences of persons with disabilities and ensuring they lead, influence, and shape the decisions and programmes that affect their lives.",
   },
 ];
 
@@ -42,16 +45,26 @@ export function MissionVision() {
             </Link>
           </div>
 
-          <motion.h2
+          <motion.figure
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.4 }}
             transition={{ duration: 0.8, ease }}
-            className="lg:col-span-8 display-2 !leading-[1.12]"
+            className="lg:col-span-8"
           >
-            We're building a Nepal where people with disabilities don't wait for a seat at the table
-            — <span className="serif-em">they help set it.</span>
-          </motion.h2>
+            <blockquote className="font-display text-ink text-2xl md:text-[2rem] leading-[1.35] tracking-[-0.01em]">
+              &ldquo;My own childhood experience of exclusion connects me with those facing similar
+              challenges. Society often equates disability with worthlessness, leading to social
+              exclusion, with women facing even harsher discrimination. Motivated by the lack of
+              change, I founded my organization to{" "}
+              <span className="serif-em">empower and include those in need.</span>&rdquo;
+            </blockquote>
+            <figcaption className="mt-6 flex items-center gap-3 text-text/70">
+              <span className="h-px w-10 bg-accent" aria-hidden />
+              <span className="font-semibold text-ink">Nirmala Bhandari</span>
+              <span className="text-sm">Founder</span>
+            </figcaption>
+          </motion.figure>
         </div>
 
         {/* Image + values */}
@@ -82,8 +95,8 @@ export function MissionVision() {
 
           <div className="lg:col-span-7 flex flex-col">
             <div className="flex items-baseline justify-between gap-4 pb-6 border-b border-ink/15">
-              <h3 className="font-display text-2xl md:text-3xl">What guides us</h3>
-              <span className="text-sm text-text/50">Our values</span>
+              <h3 className="font-display text-2xl md:text-3xl">Our core values</h3>
+              <span className="text-sm text-text/50">What guides us</span>
             </div>
             <ol className="flex-1">
               {values.map((v, i) => (
@@ -93,7 +106,7 @@ export function MissionVision() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.5 }}
                   transition={{ duration: 0.6, delay: i * 0.08, ease }}
-                  className="group grid grid-cols-[3rem_1fr] sm:grid-cols-[4rem_12rem_1fr] gap-x-4 gap-y-1 py-7 border-b border-border"
+                  className="group grid grid-cols-[3rem_1fr] sm:grid-cols-[4rem_13rem_1fr] gap-x-4 gap-y-1 py-7 border-b border-border"
                 >
                   <span className="font-mono-stat text-sm text-accent-ink pt-1.5">0{i + 1}</span>
                   <span className="font-display text-xl md:text-2xl text-ink transition-colors group-hover:text-primary">
@@ -105,22 +118,13 @@ export function MissionVision() {
                 </motion.li>
               ))}
             </ol>
-            <div className="mt-8 grid sm:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-sand p-6">
-                <div className="text-xs font-semibold uppercase tracking-[0.18em] text-text/50">
-                  Vision
-                </div>
-                <p className="mt-3 text-ink leading-relaxed">{about.vision}</p>
+            <div className="mt-8 rounded-2xl bg-sand p-6 md:p-8">
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-text/50">
+                Vision
               </div>
-              <div className="rounded-2xl bg-primary text-white p-6">
-                <div className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">
-                  Our promise
-                </div>
-                <p className="mt-3 leading-relaxed text-white/90">
-                  Nothing about us without us — every programme is co-designed with the people it
-                  serves.
-                </p>
-              </div>
+              <p className="mt-3 font-display text-xl md:text-2xl text-ink leading-snug">
+                {about.vision}
+              </p>
             </div>
           </div>
         </div>

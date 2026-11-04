@@ -37,6 +37,12 @@ const P = (n: number, w = 1200) =>
   `https://res.cloudinary.com/jrztjf3x/image/upload/f_auto,q_auto,w_${w}/${PHOTOS[n - 1]}.jpg`;
 
 export const imgs = {
+  // Home hero slides — client-supplied photography
+  heroSideline:
+    "https://res.cloudinary.com/jrztjf3x/image/upload/f_auto,q_auto,w_1600/v1793804115/nirmala/hero-sideline.jpg",
+  heroAmputeeFootball:
+    "https://res.cloudinary.com/jrztjf3x/image/upload/f_auto,q_auto,w_1600/v1793804117/nirmala/hero-amputee-football.jpg",
+
   // Hero collage — sports + community + joy
   heroAthlete: P(4, 900),
   heroCommunity: P(9, 1400),

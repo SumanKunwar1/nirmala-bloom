@@ -82,7 +82,7 @@ function DonatePage() {
   return (
     <>
       {/* Hero — the quickest way to give sits right here */}
-      <section className="pt-[74px]">
+      <section className="pt-[var(--header-h)]">
         <div className="shell pt-10 md:pt-14 pb-20 md:pb-28">
           <nav
             aria-label="Breadcrumb"

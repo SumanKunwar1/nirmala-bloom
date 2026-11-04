@@ -324,9 +324,9 @@ function defaultContent(): HomeContent {
       {
         id: uid(),
         eyebrow: "Nirmala Foundation · Nepal",
-        title: "More than support — we build belonging.",
-        text: "Empowering communities, breaking barriers, and inspiring futures for people with disabilities across Nepal — through sport, the arts, education and mobility.",
-        image: imgs.founderCommunity,
+        title: "Let no one sit on the sideline.",
+        text: "Fostering a diverse and inclusive society with equal opportunities for all.",
+        image: imgs.heroSideline,
       },
       {
         id: uid(),
@@ -338,9 +338,9 @@ function defaultContent(): HomeContent {
       {
         id: uid(),
         eyebrow: "Inclusion is a right",
-        title: "Breaking barriers, inspiring futures.",
+        title: "Diversity, Equity & Inclusion.",
         text: "Globally, 1 in 6 people live with a disability. We build the pathways — mobility, education and health — that turn ability into opportunity.",
-        image: imgs.heroJoy,
+        image: imgs.heroAmputeeFootball,
       },
     ],
     impactStats: seedImpact.map((s) => ({ id: uid(), ...s })),
@@ -380,10 +380,8 @@ function defaultContent(): HomeContent {
         "UN Women Nepal honoree",
         "D-30 Disability Impact List 2025",
       ],
-      mission:
-        "To empower people with disabilities in Nepal through inclusive sports, arts, education, and mobility.",
-      vision:
-        "A Nepal where every person — regardless of ability — belongs, contributes, and thrives.",
+      mission: "Foster a diverse and inclusive society with equal opportunities for all.",
+      vision: "Celebrate Diversity, Equity and Inclusion with universal wellbeing and mobility.",
       values: "Dignity, accessibility, joy, community, and unwavering advocacy.",
     },
     team: seedTeam.map((t, i) => ({ id: uid(), ...t, photo: teamPhotos[i % teamPhotos.length] })),

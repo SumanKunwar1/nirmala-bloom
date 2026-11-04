@@ -89,7 +89,7 @@ function ProgramDetail() {
 
   if (!p) {
     return (
-      <div className="grid min-h-screen place-items-center px-5 pt-[74px]">
+      <div className="grid min-h-screen place-items-center px-5 pt-[var(--header-h)]">
         <div className="text-center">
           {ready ? (
             <>
@@ -127,7 +127,7 @@ function ProgramDetail() {
   return (
     <>
       {/* Hero */}
-      <section className="pt-[74px]">
+      <section className="pt-[var(--header-h)]">
         <div className="shell pt-10 md:pt-14 pb-10 md:pb-14">
           <nav
             aria-label="Breadcrumb"
@@ -228,7 +228,7 @@ function ProgramDetail() {
       <nav
         ref={navRef}
         aria-label="On this page"
-        className="sticky top-[74px] z-30 mt-14 md:mt-20 border-y border-border bg-background/90 backdrop-blur-xl"
+        className="sticky top-[var(--header-h)] z-30 mt-14 md:mt-20 border-y border-border bg-background/90 backdrop-blur-xl"
       >
         <div className="shell flex items-center justify-between gap-4">
           <div className="flex items-center gap-1 overflow-x-auto py-2.5 no-scrollbar">

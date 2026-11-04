@@ -8,10 +8,10 @@ import { useContent } from "@/lib/admin/context";
 const FALLBACK = [
   {
     id: "f1",
-    image: imgs.founderCommunity,
+    image: imgs.heroSideline,
     eyebrow: "Nirmala Foundation · Nepal",
-    title: "More than support — we build belonging.",
-    text: "Empowering communities, breaking barriers, and inspiring futures for people with disabilities across Nepal.",
+    title: "Let no one sit on the sideline.",
+    text: "Fostering a diverse and inclusive society with equal opportunities for all.",
   },
 ];
 
@@ -32,10 +32,10 @@ export function HeroSection() {
   const stat = impactStats[0];
 
   return (
-    <section className="pt-[74px]">
+    <section className="pt-[var(--header-h)]">
       <div className="px-3 md:px-5 pt-2">
         <div
-          className="relative overflow-hidden rounded-[1.75rem] md:rounded-[2.5rem] bg-plum min-h-[clamp(620px,calc(100svh-74px-1.25rem),880px)] flex flex-col justify-end"
+          className="relative overflow-hidden rounded-[1.75rem] md:rounded-[2.5rem] bg-plum min-h-[clamp(620px,calc(100svh_-_var(--header-h)_-_1.25rem),880px)] flex flex-col justify-end"
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
           onFocusCapture={() => setPaused(true)}

@@ -55,6 +55,8 @@
 }
 
 :root {
+  /* Fixed header height — single row on mobile, two rows (logo + menu) on desktop. */
+  --header-h: 76px;
   /* Warm editorial palette — ivory canvas, deep plum ink, one confident
      marigold accent used sparingly. */
   --background: #faf7f2; /* ivory */
@@ -645,5 +647,11 @@
   }
   to {
     transform: scaleX(1);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --header-h: 136px;
   }
 }

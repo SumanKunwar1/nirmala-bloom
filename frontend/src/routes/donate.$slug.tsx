@@ -60,7 +60,7 @@ function CampaignDetail() {
   // The store seeds instantly then refetches; only 404 once the load settled.
   if (!c) {
     return (
-      <div className="min-h-screen grid place-items-center px-5 pt-[74px]">
+      <div className="min-h-screen grid place-items-center px-5 pt-[var(--header-h)]">
         {!ready ? (
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary-pale border-t-primary" />
         ) : (
@@ -82,7 +82,7 @@ function CampaignDetail() {
 
   return (
     <>
-      <div className="pt-[74px]">
+      <div className="pt-[var(--header-h)]">
         <div className="shell pt-10 md:pt-14 pb-24 md:pb-32">
           <nav
             aria-label="Breadcrumb"

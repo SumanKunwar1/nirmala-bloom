@@ -38,7 +38,7 @@ export function PageHero({
   const crumb = breadcrumb ?? eyebrow;
 
   return (
-    <section className="pt-[74px]">
+    <section className="pt-[var(--header-h)]">
       <div className="shell pt-10 md:pt-16 pb-10 md:pb-14">
         {crumb && (
           <nav

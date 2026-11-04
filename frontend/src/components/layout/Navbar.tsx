@@ -27,7 +27,7 @@ export function Navbar() {
 
   const menu: MenuGroup[] = [
     {
-      label: "About",
+      label: "Who We Are",
       match: ["/about", "/partners", "/resources"],
       items: [
         { label: "Our story", hint: "Mission, founder & the team", href: "/about" },
@@ -47,7 +47,7 @@ export function Navbar() {
       })),
     },
     {
-      label: "Stories",
+      label: "Our Stories",
       match: ["/news", "/gallery"],
       items: [
         { label: "News & updates", hint: "Field notes, events & press", href: "/news" },
@@ -63,7 +63,7 @@ export function Navbar() {
         { label: "Partner with us", hint: "Organisations & companies", href: "/partners" },
       ],
     },
-    { label: "Contact", href: "/contact", match: ["/contact"] },
+    { label: "Contact Us", href: "/contact", match: ["/contact"] },
   ];
 
   const [scrolled, setScrolled] = useState(false);
@@ -179,37 +179,75 @@ export function Navbar() {
             : "bg-background/70 backdrop-blur-md border-transparent"
         }`}
       >
-        <div className="shell h-[74px] flex items-center justify-between gap-3 lg:gap-6">
+        {/* Top row — logo + donate */}
+        <div className="shell h-[76px] lg:h-[84px] flex items-center justify-between gap-3 lg:gap-6">
           <Link
             to="/"
             onClick={handleNavigate}
-            className="flex items-center gap-3 shrink-0"
+            className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0"
             aria-label="Nirmala Foundation home"
           >
             <img
               src={settings.logo || logo}
               alt=""
-              className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 object-contain"
+              className="w-10 h-10 sm:w-12 sm:h-12 lg:w-[60px] lg:h-[60px] shrink-0 object-contain"
             />
             <span className="leading-none min-w-0">
-              <span className="block font-display text-[16px] sm:text-[19px] truncate font-semibold tracking-[-0.02em] text-ink">
+              <span className="block font-display text-[16px] min-[400px]:text-[17px] sm:text-[22px] lg:text-[28px] truncate font-semibold tracking-[-0.02em] text-ink">
                 Nirmala Foundation
               </span>
-              <span className="block mt-1 text-[10px] font-semibold tracking-[0.28em] uppercase text-text/55">
+              <span className="block mt-1.5 text-[10px] lg:text-[11px] font-semibold tracking-[0.32em] uppercase text-text/60">
                 Nepal
               </span>
             </span>
           </Link>
 
-          <nav ref={navRef} aria-label="Main" className="hidden lg:flex items-center gap-0.5">
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/donate"
+              onClick={handleNavigate}
+              className="btn-pill btn-accent btn-sm lg:!text-[15px] lg:!px-7 lg:!py-3 !shadow-none !px-3.5 sm:!px-[1.15rem] uppercase tracking-[0.08em] font-semibold"
+            >
+              <Heart className="hidden sm:block h-4 w-4" fill="currentColor" />
+              <span className="sm:hidden">Donate</span>
+              <span className="hidden sm:inline">Donate now</span>
+            </Link>
+            <button
+              className="lg:hidden grid h-11 w-11 place-items-center rounded-full border border-ink/15 text-ink hover:bg-ink/[0.04] transition-colors"
+              onClick={() => setOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={open}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M4 8h16M4 16h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom row — main menu (desktop) */}
+        <div className="hidden lg:block border-t border-ink/10">
+          <nav
+            ref={navRef}
+            aria-label="Main"
+            className="shell h-[52px] flex items-center justify-between"
+          >
             {menu.map((group) => {
               const active = isActive(group);
               const base =
-                "relative flex items-center gap-1 px-3.5 py-2 rounded-full text-[15px] font-medium transition-colors";
-              const tone = active ? "text-ink" : "text-ink/65 hover:text-ink";
+                "relative flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[15px] xl:text-[16px] font-semibold uppercase tracking-[0.06em] transition-colors";
+              const tone = active ? "text-primary" : "text-ink/80 hover:text-primary";
               const marker = active && (
                 <span
-                  className="absolute left-1/2 -translate-x-1/2 -bottom-0.5 h-1 w-1 rounded-full bg-accent"
+                  className="absolute left-4 right-4 -bottom-[7px] h-[3px] rounded-full bg-accent"
                   aria-hidden
                 />
               );
@@ -372,35 +410,6 @@ export function Navbar() {
               );
             })}
           </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Link
-              to="/donate"
-              onClick={handleNavigate}
-              className="btn-pill btn-accent btn-sm !shadow-none !px-4 sm:!px-[1.15rem]"
-            >
-              <Heart className="hidden sm:block h-4 w-4" fill="currentColor" />
-              <span>Donate</span>
-            </Link>
-            <button
-              className="lg:hidden grid h-11 w-11 place-items-center rounded-full border border-ink/15 text-ink hover:bg-ink/[0.04] transition-colors"
-              onClick={() => setOpen(true)}
-              aria-label="Open menu"
-              aria-expanded={open}
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              >
-                <path d="M4 8h16M4 16h16" />
-              </svg>
-            </button>
-          </div>
         </div>
       </header>
 
@@ -426,7 +435,7 @@ export function Navbar() {
               transition={{ duration: 0.45, ease }}
               className="fixed inset-y-0 right-0 z-[61] w-full max-w-md bg-background flex flex-col lg:hidden"
             >
-              <div className="flex items-center justify-between px-5 h-[74px] border-b border-border">
+              <div className="flex items-center justify-between px-5 h-[76px] border-b border-border">
                 <span className="font-display text-xl font-semibold text-ink">Menu</span>
                 <button
                   className="grid h-11 w-11 place-items-center rounded-full border border-ink/15 text-ink"
