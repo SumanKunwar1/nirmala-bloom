@@ -9,6 +9,16 @@ import { http, getToken } from "@/lib/api";
  * helpers (addSubmission / startDonation / subscribeNewsletter).
  * ------------------------------------------------------------------ */
 
+export type LeadStatus = "new" | "in-progress" | "resolved";
+
+export type SubmissionReply = {
+  message: string;
+  sentAt: string;
+  by: string;
+  /** "sent" = emailed, "logged" = SMTP off (nothing sent), "manual" = answered outside the app. */
+  delivery: "sent" | "logged" | "manual";
+};
+
 export type ContactSubmission = {
   id: string;
   name: string;
@@ -19,8 +29,13 @@ export type ContactSubmission = {
   createdAt: string;
   updatedAt: string;
   read: boolean;
+  status: LeadStatus;
+  /** Private team notes — never shown to the sender. */
+  notes: string;
+  starred: boolean;
   replied: boolean;
-  /** What was sent back, recorded by POST /submissions/:id/reply. */
+  replies: SubmissionReply[];
+  /** Latest reply text (kept for older records). */
   replyMessage: string;
   repliedAt: string | null;
 };
@@ -135,6 +150,12 @@ export function useSubmissions() {
   return useSyncExternalStore(submissions.subscribe, submissions.snapshot, submissions.server);
 }
 
+/** Reload the inbox and the sidebar's unread badge together. */
+export async function reloadSubmissions() {
+  await submissions.reload();
+  await unreadCount.refresh();
+}
+
 /** PUBLIC — called by the contact form. */
 export async function addSubmission(input: {
   name: string;
@@ -146,28 +167,179 @@ export async function addSubmission(input: {
   return http.post<{ id: string }>("/submissions", input, { auth: false });
 }
 
-export async function markSubmissionRead(id: string, read = true) {
-  await http.patch(`/submissions/${id}/read`, { read });
-  submissions.set(submissions.get().map((s) => (s.id === id ? { ...s, read } : s)));
+function patchLocal(id: string, patch: Partial<ContactSubmission>) {
+  submissions.set(submissions.get().map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  unreadCount.recount();
 }
 
-/** Emails the sender and records the reply against the submission. */
-export async function replyToSubmission(id: string, message: string) {
-  const result = await http.post<{ sent?: boolean; skipped?: boolean }>(
-    `/submissions/${id}/reply`,
-    {
-      message,
-    },
-  );
-  submissions.set(
-    submissions.get().map((s) => (s.id === id ? { ...s, replied: true, read: true } : s)),
-  );
-  return result;
+export async function markSubmissionRead(id: string, read = true) {
+  patchLocal(id, { read }); // optimistic — reading a message should feel instant
+  try {
+    await http.patch(`/submissions/${id}/read`, { read });
+  } catch (e) {
+    patchLocal(id, { read: !read });
+    throw e;
+  }
+}
+
+/** Status, private notes, star. */
+export async function updateSubmission(
+  id: string,
+  patch: Partial<Pick<ContactSubmission, "status" | "notes" | "starred" | "read">>,
+) {
+  const doc = await http.patch<ContactSubmission>(`/submissions/${id}`, patch);
+  patchLocal(id, doc);
+  return doc;
+}
+
+/**
+ * Reply from the inbox. `manual: true` records a reply sent from the
+ * admin's own email app. `delivery` reports what really happened.
+ */
+export async function replyToSubmission(id: string, message: string, manual = false) {
+  const res = await http.post<{
+    submission: ContactSubmission;
+    delivery: SubmissionReply["delivery"];
+  }>(`/submissions/${id}/reply`, { message, manual });
+  patchLocal(id, res.submission);
+  return res;
 }
 
 export async function deleteSubmission(id: string) {
   await http.delete(`/submissions/${id}`);
   submissions.set(submissions.get().filter((s) => s.id !== id));
+  unreadCount.recount();
+}
+
+export async function bulkSubmissions(
+  ids: string[],
+  action: "read" | "unread" | "delete" | "status",
+  status?: LeadStatus,
+) {
+  await http.post("/submissions/bulk", { ids, action, status });
+  const set = new Set(ids);
+  if (action === "delete") submissions.set(submissions.get().filter((s) => !set.has(s.id)));
+  else
+    submissions.set(
+      submissions
+        .get()
+        .map((s) =>
+          !set.has(s.id)
+            ? s
+            : action === "status" && status
+              ? { ...s, status }
+              : { ...s, read: action === "read" },
+        ),
+    );
+  unreadCount.recount();
+}
+
+/** Download the visible messages as a spreadsheet-friendly CSV. */
+export function exportSubmissionsCsv(rows: ContactSubmission[]) {
+  const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = [
+    "Received",
+    "Name",
+    "Email",
+    "Phone",
+    "Subject",
+    "Message",
+    "Status",
+    "Read",
+    "Replied",
+    "Notes",
+  ];
+  const lines = rows.map((s) =>
+    [
+      new Date(s.createdAt).toISOString(),
+      s.name,
+      s.email,
+      s.phone,
+      s.subject,
+      s.message,
+      s.status,
+      s.read ? "yes" : "no",
+      s.replied ? "yes" : "no",
+      s.notes,
+    ]
+      .map(cell)
+      .join(","),
+  );
+  // BOM so Excel opens Nepali/accented text correctly.
+  const BOM = String.fromCharCode(0xfeff);
+  const blob = new Blob(
+    [BOM + [header.map(cell).join(","), ...lines].join(String.fromCharCode(13, 10))],
+    {
+      type: "text/csv;charset=utf-8",
+    },
+  );
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `messages-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* ------------------------ unread badge --------------------------- *
+ * The sidebar shows unread messages on every admin page. Polled every
+ * minute (and when the tab regains focus) so new leads surface without
+ * a reload.                                                          */
+
+const unreadCount = (() => {
+  const listeners = new Set<() => void>();
+  let value = 0;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const emit = () => listeners.forEach((l) => l());
+
+  const fetchNow = async () => {
+    if (!getToken()) return;
+    try {
+      const s = await http.get<{ unread: number }>("/submissions/stats");
+      if (s.unread !== value) {
+        // New mail arrived — refresh the list too if someone is looking at it.
+        if (s.unread > value) submissions.reload();
+        value = s.unread;
+        emit();
+      }
+    } catch {
+      /* offline or signed out — keep the last value */
+    }
+  };
+
+  const onFocus = () => fetchNow();
+
+  return {
+    subscribe(l: () => void) {
+      listeners.add(l);
+      if (listeners.size === 1) {
+        fetchNow();
+        timer = setInterval(fetchNow, 60_000);
+        window.addEventListener("focus", onFocus);
+      }
+      return () => {
+        listeners.delete(l);
+        if (listeners.size === 0) {
+          if (timer) clearInterval(timer);
+          window.removeEventListener("focus", onFocus);
+        }
+      };
+    },
+    get: () => value,
+    /** Ask the server for the current count now. */
+    refresh: fetchNow,
+    /** Recompute from the loaded list after a local change. */
+    recount() {
+      value = submissions.get().filter((s) => !s.read).length;
+      emit();
+    },
+  };
+})();
+
+export function useUnreadCount() {
+  return useSyncExternalStore(unreadCount.subscribe, unreadCount.get, () => 0);
 }
 
 /* ------------------------- donations API ------------------------- */

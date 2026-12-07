@@ -1,13 +1,31 @@
 /**
  * Thin API client for the Nirmala Foundation backend.
  *
- * The admin panel currently reads/writes a local (frontend-only) store.
- * This client is the single integration point for switching to the real
- * backend: point components at these helpers instead of the local store.
+ * Every admin read/write goes through here. A 401 on an authenticated call
+ * means the session expired: the token is dropped and an `nf:unauthorized`
+ * event lets the admin shell send the user back to the sign-in page.
  */
 
-const BASE_URL =
+export const BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:5000/api/v1";
+
+/** Fired when an authenticated request is rejected — the session is over. */
+export const UNAUTHORIZED_EVENT = "nf:unauthorized";
+
+function handleUnauthorized(status: number, sentToken: boolean) {
+  if (status !== 401 || !sentToken) return;
+  setToken(null);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
+/** Network failure (API down / offline) → a message a person can act on. */
+async function send(url: string, init: RequestInit) {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError("Can't reach the server. Check your internet connection and try again.", 0);
+  }
+}
 
 const TOKEN_KEY = "nf_auth_token";
 
@@ -51,13 +69,37 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Turn an API error body into one readable sentence, including the
+ * per-field validation details the backend sends on a 400.
+ */
+function errorMessage(payload: unknown, status: number): string {
+  if (payload && typeof payload === "object") {
+    const p = payload as { message?: unknown; details?: unknown };
+    const base = typeof p.message === "string" && p.message ? p.message : "";
+    const details = Array.isArray(p.details) ? p.details.filter((d) => typeof d === "string") : [];
+    if (details.length) return `${base ? `${base}: ` : ""}${details.join("; ")}`;
+    if (base) return base;
+  }
+  if (status === 413) return "That file or content is too large to save.";
+  if (status === 429) return "Too many requests — please wait a minute and try again.";
+  if (status >= 500) return "The server had a problem saving this. Please try again.";
+  return `Request failed (${status})`;
+}
+
+/** Best-effort readable message from anything thrown. */
+export function messageOf(e: unknown, fallback = "Something went wrong"): string {
+  if (e instanceof Error && e.message) return e.message;
+  return fallback;
+}
+
 type Options = Omit<RequestInit, "body"> & { body?: unknown; auth?: boolean };
 
 export async function api<T = unknown>(path: string, options: Options = {}): Promise<T> {
   const { body, auth = true, headers, ...rest } = options;
   const token = auth ? getToken() : null;
 
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await send(`${BASE_URL}${path}`, {
     ...rest,
     headers: {
       "Content-Type": "application/json",
@@ -71,11 +113,8 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
   const payload = isJson ? await res.json().catch(() => null) : await res.text();
 
   if (!res.ok) {
-    const message =
-      (payload && typeof payload === "object" && "message" in payload
-        ? String((payload as { message: unknown }).message)
-        : `Request failed (${res.status})`) || "Request failed";
-    throw new ApiError(message, res.status, payload);
+    handleUnauthorized(res.status, !!token);
+    throw new ApiError(errorMessage(payload, res.status), res.status, payload);
   }
 
   // Backend wraps data as { success, data } — unwrap when present.
@@ -108,7 +147,7 @@ export async function apiList<T = unknown>(path: string, options: Options = {}):
   const { body, auth = true, headers, ...rest } = options;
   const token = auth ? getToken() : null;
 
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await send(`${BASE_URL}${path}`, {
     ...rest,
     method: "GET",
     headers: {
@@ -121,11 +160,8 @@ export async function apiList<T = unknown>(path: string, options: Options = {}):
   const payload = await res.json().catch(() => null);
 
   if (!res.ok) {
-    const message =
-      payload && typeof payload === "object" && "message" in payload
-        ? String((payload as { message: unknown }).message)
-        : `Request failed (${res.status})`;
-    throw new ApiError(message, res.status, payload);
+    handleUnauthorized(res.status, !!token);
+    throw new ApiError(errorMessage(payload, res.status), res.status, payload);
   }
 
   const items = (payload?.data ?? []) as T[];

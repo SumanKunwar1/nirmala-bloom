@@ -1,11 +1,22 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Pencil, Star, ExternalLink } from "lucide-react";
+import { Plus, Pencil, Star, ExternalLink, Handshake, ChevronUp, ChevronDown } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { Empty, RemoveBtn } from "@/components/admin/AdminCard";
-import { AdminModal, ConfirmDialog, Field, TextInput, TextArea } from "@/components/admin/AdminModal";
+import { Empty, RemoveBtn, SearchBox } from "@/components/admin/AdminCard";
+import {
+  AdminModal,
+  Btn,
+  ConfirmDialog,
+  Field,
+  Select,
+  Switch,
+  TextInput,
+} from "@/components/admin/AdminModal";
 import { ImagePicker } from "@/components/admin/ImagePicker";
+import { RichTextEditor } from "@/components/admin/RichTextEditor";
+import { useEditor } from "@/components/admin/useEditor";
 import { useHomeContent, type PartnerItem } from "@/lib/admin/context";
+import { htmlToText } from "@/lib/sanitize";
 
 export const Route = createFileRoute("/admin/partners")({
   component: PartnersAdminPage,
@@ -14,139 +25,337 @@ export const Route = createFileRoute("/admin/partners")({
 const REGIONS = ["International", "National"];
 const TYPES = ["Strategic", "Programme", "Corporate", "Community", "Media"];
 
-type Draft = Omit<PartnerItem, "id">;
+type Draft = Omit<PartnerItem, "id"> & { areasText: string };
 const empty = (): Draft => ({
   name: "",
   tagline: "",
   desc: "",
   region: REGIONS[0],
   type: TYPES[0],
-  since: "2025",
+  since: String(new Date().getFullYear()),
   areas: [],
+  areasText: "",
   url: "",
   color: "#5B2C86",
   logo: "",
   featured: false,
 });
 
+const isUrl = (v: string) => !v || v === "#" || /^https?:\/\/\S+\.\S+/i.test(v.trim());
+
 function PartnersAdminPage() {
   const store = useHomeContent();
-  const partners = store.content.partners ?? [];
-  const [modal, setModal] = useState<{ open: boolean; id: string | null; data: Draft; areasText: string }>({ open: false, id: null, data: empty(), areasText: "" });
-  const [del, setDel] = useState<string | null>(null);
-  const setD = (patch: Partial<Draft>) => setModal((m) => ({ ...m, data: { ...m.data, ...patch } }));
+  const partners = useMemo(() => store.content.partners ?? [], [store.content.partners]);
+  const ed = useEditor(empty);
+  const [del, setDel] = useState<PartnerItem | null>(null);
+  const [q, setQ] = useState("");
 
-  const openNew = () => setModal({ open: true, id: null, data: empty(), areasText: "" });
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return s
+      ? partners.filter((p) =>
+          `${p.name} ${p.tagline} ${p.type} ${p.region}`.toLowerCase().includes(s),
+        )
+      : partners;
+  }, [partners, q]);
+
+  const urlError = isUrl(ed.data.url) ? null : "Enter a full web address starting with https://";
+  const canSave = ed.data.name.trim().length > 0 && !urlError;
+
+  const save = () =>
+    ed.save((d, id) => {
+      const { areasText, ...rest } = d;
+      const data: Omit<PartnerItem, "id"> = {
+        ...rest,
+        name: rest.name.trim(),
+        url: rest.url.trim(),
+        areas: areasText
+          .split(",")
+          .map((a) => a.trim())
+          .filter(Boolean),
+      };
+      return id ? store.updatePartner(id, data) : store.addPartner(data);
+    });
+
   const openEdit = (p: PartnerItem) => {
     const { id, ...rest } = p;
-    setModal({ open: true, id, data: { ...rest, areas: [...rest.areas] }, areasText: rest.areas.join(", ") });
-  };
-  const save = () => {
-    const areas = modal.areasText.split(",").map((a) => a.trim()).filter(Boolean);
-    const data = { ...modal.data, areas };
-    if (modal.id) store.updatePartner(modal.id, data);
-    else store.addPartner(data);
-    setModal((m) => ({ ...m, open: false }));
+    ed.openEdit(id, {
+      ...rest,
+      areas: [...(rest.areas ?? [])],
+      areasText: (rest.areas ?? []).join(", "),
+    });
   };
 
   return (
     <AdminShell
       title="Partners"
-      subtitle="Organisations and supporters you work with."
-      actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5"><Plus style={{ width: 16, height: 16 }} /> Add partner</button>}
+      subtitle="Organisations and supporters shown on the Partners page."
+      actions={
+        <Btn onClick={() => ed.openNew()}>
+          <Plus style={{ width: 16, height: 16 }} /> Add partner
+        </Btn>
+      }
     >
+      {partners.length > 3 && (
+        <div className="mb-4 max-w-sm">
+          <SearchBox value={q} onChange={setQ} placeholder="Search partners…" />
+        </div>
+      )}
       {partners.length === 0 ? (
-        <Empty text="No partners yet. Add your first one." />
+        <Empty
+          icon={Handshake}
+          title="No partners yet"
+          text="Add the organisations you work with. They appear on the public Partners page."
+          action={
+            <Btn onClick={() => ed.openNew()}>
+              <Plus style={{ width: 16, height: 16 }} /> Add partner
+            </Btn>
+          }
+        />
+      ) : shown.length === 0 ? (
+        <Empty text={`No partners match "${q}".`} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {partners.map((p) => (
-            <div key={p.id} className="flex flex-col rounded-2xl border border-border bg-card p-5 soft-shadow">
-              <div className="flex items-center gap-3">
-                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-white" style={{ backgroundColor: p.color }}>
-                  {p.logo ? <img src={p.logo} alt={p.name} className="h-full w-full object-cover" /> : <span className="text-sm font-bold">{p.name.slice(0, 2).toUpperCase()}</span>}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="truncate font-display font-semibold text-ink">{p.name}</h3>
-                    {p.featured && <Star style={{ width: 14, height: 14 }} className="shrink-0 fill-accent text-accent" />}
+          {shown.map((p) => {
+            const i = partners.findIndex((x) => x.id === p.id);
+            return (
+              <div
+                key={p.id}
+                data-testid="partner-card"
+                className="flex flex-col rounded-2xl border border-border bg-card p-5 soft-shadow"
+              >
+                <div className="flex items-center gap-3">
+                  <div
+                    className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-white"
+                    style={{ backgroundColor: p.color }}
+                  >
+                    {p.logo ? (
+                      <img src={p.logo} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="text-sm font-bold">{p.name.slice(0, 2).toUpperCase()}</span>
+                    )}
                   </div>
-                  <div className="truncate text-xs text-text/55">{p.tagline}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="truncate font-display font-semibold text-ink">{p.name}</h3>
+                      {p.featured && (
+                        <Star
+                          aria-label="Featured"
+                          style={{ width: 14, height: 14 }}
+                          className="shrink-0 fill-accent text-accent"
+                        />
+                      )}
+                    </div>
+                    <div className="truncate text-xs text-text/55">{p.tagline}</div>
+                  </div>
+                </div>
+                <p className="mt-3 line-clamp-2 flex-1 text-sm text-text/65">
+                  {htmlToText(p.desc)}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <Badge>{p.region}</Badge>
+                  <Badge>{p.type}</Badge>
+                  {p.since && <Badge>Since {p.since}</Badge>}
+                </div>
+                <div className="mt-3 flex items-center gap-1 border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(p)}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary hover:bg-primary-pale"
+                  >
+                    <Pencil style={{ width: 14, height: 14 }} /> Edit
+                  </button>
+                  {p.url && p.url !== "#" && (
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open ${p.name} website`}
+                      title="Open website"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-text/50 hover:text-teal"
+                    >
+                      <ExternalLink style={{ width: 14, height: 14 }} />
+                    </a>
+                  )}
+                  <div className="ml-auto flex items-center gap-0.5">
+                    {!q && (
+                      <>
+                        <MoveBtn
+                          dir="up"
+                          disabled={i === 0}
+                          onClick={() => store.move("partners", p.id, -1)}
+                        />
+                        <MoveBtn
+                          dir="down"
+                          disabled={i === partners.length - 1}
+                          onClick={() => store.move("partners", p.id, 1)}
+                        />
+                      </>
+                    )}
+                    <RemoveBtn label={`Delete ${p.name}`} onClick={() => setDel(p)} />
+                  </div>
                 </div>
               </div>
-              <p className="mt-3 line-clamp-2 flex-1 text-sm text-text/65">{p.desc}</p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Badge>{p.region}</Badge>
-                <Badge>{p.type}</Badge>
-                <Badge>Since {p.since}</Badge>
-              </div>
-              <div className="mt-3 flex items-center gap-1 border-t border-border pt-3">
-                <button type="button" onClick={() => openEdit(p)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary hover:bg-primary-pale"><Pencil style={{ width: 14, height: 14 }} /> Edit</button>
-                {p.url && p.url !== "#" && <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-text/50 hover:text-teal"><ExternalLink style={{ width: 14, height: 14 }} /></a>}
-                <div className="ml-auto"><RemoveBtn onClick={() => setDel(p.id)} /></div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <AdminModal
-        open={modal.open}
-        onClose={() => setModal((m) => ({ ...m, open: false }))}
-        title={modal.id ? "Edit partner" : "Add partner"}
-        maxWidth="max-w-xl"
+        open={ed.open}
+        onClose={ed.close}
+        dirty={ed.dirty}
+        title={ed.isNew ? "Add partner" : "Edit partner"}
+        maxWidth="max-w-2xl"
         footer={
           <>
-            <button type="button" onClick={() => setModal((m) => ({ ...m, open: false }))} className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-text/80 hover:bg-muted">Cancel</button>
-            <button type="button" disabled={!modal.data.name.trim()} onClick={save} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{modal.id ? "Save" : "Add"}</button>
+            <Btn variant="secondary" onClick={ed.close}>
+              Cancel
+            </Btn>
+            <Btn onClick={save} busy={ed.saving} disabled={!canSave}>
+              {ed.isNew ? "Add partner" : "Save changes"}
+            </Btn>
           </>
         }
       >
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name"><TextInput value={modal.data.name} onChange={(e) => setD({ name: e.target.value })} /></Field>
-            <Field label="Tagline"><TextInput value={modal.data.tagline} onChange={(e) => setD({ tagline: e.target.value })} /></Field>
+            <Field label="Name" required>
+              <TextInput
+                value={ed.data.name}
+                onChange={(e) => ed.set({ name: e.target.value })}
+                placeholder="Organisation name"
+              />
+            </Field>
+            <Field label="Short tagline">
+              <TextInput
+                value={ed.data.tagline}
+                onChange={(e) => ed.set({ tagline: e.target.value })}
+                placeholder="e.g. UN agency for gender equality"
+              />
+            </Field>
           </div>
-          <Field label="Description"><TextArea rows={2} value={modal.data.desc} onChange={(e) => setD({ desc: e.target.value })} /></Field>
+          <Field label="About this partnership">
+            <RichTextEditor
+              simple
+              value={ed.data.desc}
+              onChange={(v) => ed.set({ desc: v })}
+              placeholder="What do you do together?"
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Region">
-              <select value={modal.data.region} onChange={(e) => setD({ region: e.target.value })} className="w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-                {REGIONS.map((r) => <option key={r}>{r}</option>)}
-              </select>
+              <Select value={ed.data.region} onChange={(e) => ed.set({ region: e.target.value })}>
+                {REGIONS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </Select>
             </Field>
             <Field label="Type">
-              <select value={modal.data.type} onChange={(e) => setD({ type: e.target.value })} className="w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-                {TYPES.map((t) => <option key={t}>{t}</option>)}
-              </select>
+              <Select value={ed.data.type} onChange={(e) => ed.set({ type: e.target.value })}>
+                {[...new Set([...TYPES, ed.data.type])].map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </Select>
             </Field>
-            <Field label="Since"><TextInput value={modal.data.since} onChange={(e) => setD({ since: e.target.value })} /></Field>
+            <Field label="Partner since">
+              <TextInput
+                inputMode="numeric"
+                value={ed.data.since}
+                onChange={(e) => ed.set({ since: e.target.value })}
+                placeholder="2024"
+              />
+            </Field>
           </div>
-          <Field label="Focus areas" hint="Comma-separated"><TextInput value={modal.areasText} onChange={(e) => setModal((m) => ({ ...m, areasText: e.target.value }))} placeholder="Gender, Advocacy, Research" /></Field>
-          <Field label="Website URL"><TextInput value={modal.data.url} onChange={(e) => setD({ url: e.target.value })} placeholder="https://…" /></Field>
+          <Field label="Focus areas" hint="Separate with commas, e.g. Gender, Advocacy, Research">
+            <TextInput
+              value={ed.data.areasText}
+              onChange={(e) => ed.set({ areasText: e.target.value })}
+            />
+          </Field>
+          <Field label="Website" error={urlError}>
+            <TextInput
+              type="url"
+              value={ed.data.url}
+              onChange={(e) => ed.set({ url: e.target.value })}
+              placeholder="https://…"
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Brand color">
+            <Field label="Brand colour" hint="Used behind the initials when there's no logo">
               <div className="flex items-center gap-2">
-                <input type="color" value={modal.data.color} onChange={(e) => setD({ color: e.target.value })} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-border" aria-label="Color" />
-                <TextInput value={modal.data.color} onChange={(e) => setD({ color: e.target.value })} />
+                <input
+                  type="color"
+                  value={ed.data.color}
+                  onChange={(e) => ed.set({ color: e.target.value })}
+                  className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-border"
+                  aria-label="Pick colour"
+                />
+                <TextInput
+                  value={ed.data.color}
+                  onChange={(e) => ed.set({ color: e.target.value })}
+                  aria-label="Colour code"
+                />
               </div>
             </Field>
-            <Field label="Featured">
-              <button type="button" onClick={() => setD({ featured: !modal.data.featured })} className="flex w-full items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-2.5">
-                <span className="text-sm font-semibold text-ink">{modal.data.featured ? "Featured" : "Standard"}</span>
-                <span className={`relative h-6 w-11 rounded-full transition-colors ${modal.data.featured ? "bg-green" : "bg-border"}`}>
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${modal.data.featured ? "translate-x-[22px]" : "translate-x-0.5"}`} />
-                </span>
-              </button>
-            </Field>
+            <div className="pt-7">
+              <Switch
+                checked={ed.data.featured}
+                onChange={(v) => ed.set({ featured: v })}
+                label="Featured partner"
+                description="Shown in the large spotlight at the top"
+              />
+            </div>
           </div>
-          <Field label="Logo"><ImagePicker value={modal.data.logo} onChange={(v) => setD({ logo: v })} aspect="1 / 1" /></Field>
+          <Field label="Logo">
+            <ImagePicker
+              value={ed.data.logo}
+              onChange={(v) => ed.set({ logo: v })}
+              aspect="1 / 1"
+            />
+          </Field>
         </div>
       </AdminModal>
 
-      <ConfirmDialog open={del !== null} onClose={() => setDel(null)} onConfirm={() => del && store.removePartner(del)} title="Delete partner?" message="This partner will be removed." />
+      <ConfirmDialog
+        open={del !== null}
+        onClose={() => setDel(null)}
+        onConfirm={() => (del ? store.removePartner(del.id) : true)}
+        title="Delete partner?"
+        message={<>“{del?.name}” will be removed from the website. This can't be undone.</>}
+      />
     </AdminShell>
   );
 }
 
 function Badge({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-text/60">{children}</span>;
+  return (
+    <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-text/60">
+      {children}
+    </span>
+  );
+}
+
+function MoveBtn({
+  dir,
+  disabled,
+  onClick,
+}: {
+  dir: "up" | "down";
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const Icon = dir === "up" ? ChevronUp : ChevronDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={dir === "up" ? "Move earlier" : "Move later"}
+      title={dir === "up" ? "Move earlier" : "Move later"}
+      className="grid h-8 w-8 place-items-center rounded-lg text-text/50 transition-colors hover:bg-muted hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+    >
+      <Icon style={{ width: 16, height: 16 }} />
+    </button>
+  );
 }

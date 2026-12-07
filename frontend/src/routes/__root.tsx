@@ -12,6 +12,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { AdminProvider } from "@/lib/admin/context";
+import { Toaster } from "@/components/admin/Toast";
 
 function NotFoundComponent() {
   return (
@@ -99,6 +100,7 @@ function RootComponent() {
         {isAdmin ? (
           <div className="admin-ui">
             <Outlet />
+            <Toaster />
           </div>
         ) : (
           <>

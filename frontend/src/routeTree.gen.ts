@@ -33,6 +33,7 @@ import { Route as AdminResourcesRouteImport } from './routes/admin/resources'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
 import { Route as AdminPartnersRouteImport } from './routes/admin/partners'
 import { Route as AdminNewsletterRouteImport } from './routes/admin/newsletter'
+import { Route as AdminMessagesRouteImport } from './routes/admin/messages'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminHomeRouteImport } from './routes/admin/home'
 import { Route as AdminGetInvolvedRouteImport } from './routes/admin/get-involved'
@@ -162,6 +163,11 @@ const AdminNewsletterRoute = AdminNewsletterRouteImport.update({
   path: '/newsletter',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminMessagesRoute = AdminMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/admin/get-involved': typeof AdminGetInvolvedRoute
   '/admin/home': typeof AdminHomeRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/messages': typeof AdminMessagesRoute
   '/admin/newsletter': typeof AdminNewsletterRoute
   '/admin/partners': typeof AdminPartnersRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -252,6 +259,7 @@ export interface FileRoutesByTo {
   '/admin/get-involved': typeof AdminGetInvolvedRoute
   '/admin/home': typeof AdminHomeRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/messages': typeof AdminMessagesRoute
   '/admin/newsletter': typeof AdminNewsletterRoute
   '/admin/partners': typeof AdminPartnersRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/admin/get-involved': typeof AdminGetInvolvedRoute
   '/admin/home': typeof AdminHomeRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/messages': typeof AdminMessagesRoute
   '/admin/newsletter': typeof AdminNewsletterRoute
   '/admin/partners': typeof AdminPartnersRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/admin/get-involved'
     | '/admin/home'
     | '/admin/login'
+    | '/admin/messages'
     | '/admin/newsletter'
     | '/admin/partners'
     | '/admin/programs'
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/admin/get-involved'
     | '/admin/home'
     | '/admin/login'
+    | '/admin/messages'
     | '/admin/newsletter'
     | '/admin/partners'
     | '/admin/programs'
@@ -387,6 +398,7 @@ export interface FileRouteTypes {
     | '/admin/get-involved'
     | '/admin/home'
     | '/admin/login'
+    | '/admin/messages'
     | '/admin/newsletter'
     | '/admin/partners'
     | '/admin/programs'
@@ -586,6 +598,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNewsletterRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/messages': {
+      id: '/admin/messages'
+      path: '/messages'
+      fullPath: '/admin/messages'
+      preLoaderRoute: typeof AdminMessagesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/login': {
       id: '/admin/login'
       path: '/login'
@@ -654,6 +673,7 @@ interface AdminRouteRouteChildren {
   AdminGetInvolvedRoute: typeof AdminGetInvolvedRoute
   AdminHomeRoute: typeof AdminHomeRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminMessagesRoute: typeof AdminMessagesRoute
   AdminNewsletterRoute: typeof AdminNewsletterRoute
   AdminPartnersRoute: typeof AdminPartnersRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
@@ -672,6 +692,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminGetInvolvedRoute: AdminGetInvolvedRoute,
   AdminHomeRoute: AdminHomeRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminMessagesRoute: AdminMessagesRoute,
   AdminNewsletterRoute: AdminNewsletterRoute,
   AdminPartnersRoute: AdminPartnersRoute,
   AdminProgramsRoute: AdminProgramsRoute,

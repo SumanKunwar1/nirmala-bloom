@@ -18,7 +18,7 @@ export const apiLimiter = rateLimit({
 /** Stricter limiter for auth endpoints (brute-force protection). */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || "20", 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: json("Too many attempts — please try again in a few minutes."),
@@ -27,7 +27,7 @@ export const authLimiter = rateLimit({
 /** Limiter for the public contact form. */
 export const submitLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 15,
+  max: parseInt(process.env.SUBMIT_RATE_LIMIT_MAX || "15", 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: json("Too many submissions — please try again later."),

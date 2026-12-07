@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { RichText } from "@/components/shared/RichText";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Heart, Share2 } from "lucide-react";
@@ -159,7 +160,10 @@ function CampaignDetail() {
             <div className="lg:col-span-7 space-y-16 md:space-y-20">
               <ScrollReveal>
                 <div className="eyebrow mb-5">About this campaign</div>
-                <p className="text-xl leading-relaxed text-ink">{c.longDesc}</p>
+                <RichText
+                  value={c.longDesc}
+                  className="rte-render text-xl leading-relaxed text-ink"
+                />
               </ScrollReveal>
 
               {c.why && (
@@ -168,7 +172,10 @@ function CampaignDetail() {
                     <div className="text-xs font-semibold uppercase tracking-[0.18em] text-text/50">
                       Why it matters
                     </div>
-                    <p className="mt-4 font-display text-2xl leading-snug text-ink">{c.why}</p>
+                    <RichText
+                      value={c.why}
+                      className="rte-render mt-4 font-display text-2xl leading-snug text-ink"
+                    />
                   </div>
                 </ScrollReveal>
               )}

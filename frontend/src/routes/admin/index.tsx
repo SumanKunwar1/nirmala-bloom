@@ -41,9 +41,11 @@ const rs = (n: number) => `Rs ${Math.round(n).toLocaleString()}`;
 
 function money(amount: number, currency: string) {
   try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(
-      amount,
-    );
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
   } catch {
     return `${currency} ${Math.round(amount).toLocaleString()}`;
   }
@@ -66,9 +68,7 @@ function timeAgo(iso?: string | null) {
 
 /** Most recent `updatedAt` in a collection — records from the API carry it. */
 function lastEdited(list: Stamped[]): string | null {
-  const stamps = list
-    .map((x) => x?.updatedAt)
-    .filter((v): v is string => typeof v === "string");
+  const stamps = list.map((x) => x?.updatedAt).filter((v): v is string => typeof v === "string");
   if (!stamps.length) return null;
   return stamps.sort().at(-1) ?? null;
 }
@@ -80,15 +80,21 @@ function DashboardPage() {
   const submissions = useSubmissions();
 
   const [stats, setStats] = useState<DonationStats | null>(null);
-  const [audience, setAudience] = useState<{ total: number; active: number; unsubscribed: number } | null>(
-    null,
-  );
+  const [audience, setAudience] = useState<{
+    total: number;
+    active: number;
+    unsubscribed: number;
+  } | null>(null);
 
   // Money and audience figures come from the server so they are aggregated
   // correctly (multi-currency donations are summed in the base currency).
   useEffect(() => {
-    getDonationStats().then(setStats).catch(() => {});
-    getNewsletterStats().then(setAudience).catch(() => {});
+    getDonationStats()
+      .then(setStats)
+      .catch(() => {});
+    getNewsletterStats()
+      .then(setAudience)
+      .catch(() => {});
   }, [donations.length]);
 
   const unread = submissions.filter((s) => !s.read).length;
@@ -111,8 +117,8 @@ function DashboardPage() {
 
     if (unread > 0)
       items.push({
-        text: `${unread} unread message${unread === 1 ? "" : "s"} in the contact inbox`,
-        to: "/admin/contact",
+        text: `${unread} unread message${unread === 1 ? "" : "s"} waiting in Messages`,
+        to: "/admin/messages",
         tone: "urgent",
       });
 
@@ -180,7 +186,11 @@ function DashboardPage() {
       });
 
     if (content.heroSlides.length === 0)
-      items.push({ text: "The homepage hero carousel is empty", to: "/admin/home", tone: "urgent" });
+      items.push({
+        text: "The homepage hero carousel is empty",
+        to: "/admin/home",
+        tone: "urgent",
+      });
 
     return items;
   }, [needsReview, unread, stats, content, liveCampaigns]);
@@ -190,7 +200,9 @@ function DashboardPage() {
     {
       label: "Total raised",
       value: stats ? rs(stats.raised) : "—",
-      sub: stats ? `${stats.count} donation${stats.count === 1 ? "" : "s"} · avg ${rs(stats.average)}` : "",
+      sub: stats
+        ? `${stats.count} donation${stats.count === 1 ? "" : "s"} · avg ${rs(stats.average)}`
+        : "",
       icon: HandCoins,
       color: "#2E7D5B",
       to: "/admin/donations",
@@ -198,7 +210,9 @@ function DashboardPage() {
     {
       label: "Supporters",
       value: stats ? String(stats.donors) : "—",
-      sub: audience ? `${audience.active} newsletter subscriber${audience.active === 1 ? "" : "s"}` : "",
+      sub: audience
+        ? `${audience.active} newsletter subscriber${audience.active === 1 ? "" : "s"}`
+        : "",
       icon: Users,
       color: "#5B2C86",
       to: "/admin/donations",
@@ -219,7 +233,7 @@ function DashboardPage() {
       sub: `${submissions.length} total received`,
       icon: Mail,
       color: "#1F7A8C",
-      to: "/admin/contact",
+      to: "/admin/messages",
     },
   ];
 
@@ -242,7 +256,7 @@ function DashboardPage() {
       when: s.createdAt,
       title: s.name,
       detail: s.subject || s.message.slice(0, 60),
-      to: "/admin/contact",
+      to: "/admin/messages",
     }));
 
     return [...gifts, ...msgs]
@@ -390,7 +404,8 @@ function DashboardPage() {
           <div className="flex items-center gap-3 rounded-2xl border border-green/25 bg-green-light/40 px-5 py-4 text-sm">
             <CheckCircle2 style={{ width: 20, height: 20 }} className="shrink-0 text-green" />
             <span className="text-text/80">
-              Nothing outstanding — inbox is clear, no pending payments, and everything is published.
+              Nothing outstanding — inbox is clear, no pending payments, and everything is
+              published.
             </span>
           </div>
         ) : (
@@ -407,7 +422,10 @@ function DashboardPage() {
                     to={t.to}
                     className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm transition-colors hover:brightness-[0.98] ${tone}`}
                   >
-                    <AlertTriangle style={{ width: 16, height: 16, marginTop: 2 }} className="shrink-0" />
+                    <AlertTriangle
+                      style={{ width: 16, height: 16, marginTop: 2 }}
+                      className="shrink-0"
+                    />
                     <span className="flex-1 text-text/80">{t.text}</span>
                     <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-50" />
                   </Link>
@@ -521,7 +539,10 @@ function DashboardPage() {
                       const total = r.list.length;
                       const edited = timeAgo(lastEdited(r.list));
                       return (
-                        <tr key={`${g.group}-${r.name}`} className="transition-colors hover:bg-muted/30">
+                        <tr
+                          key={`${g.group}-${r.name}`}
+                          className="transition-colors hover:bg-muted/30"
+                        >
                           <td className="px-5 py-3.5">
                             <div className="font-semibold text-ink">{r.name}</div>
                             <div className="text-xs text-text/45">{g.group}</div>
@@ -610,7 +631,10 @@ function DashboardPage() {
               <h2 className="font-display text-base font-semibold text-ink">Audience</h2>
             </div>
             <dl className="mt-4 space-y-2.5 text-sm">
-              <Row label="Newsletter subscribers" value={audience ? String(audience.active) : "—"} />
+              <Row
+                label="Newsletter subscribers"
+                value={audience ? String(audience.active) : "—"}
+              />
               <Row label="Unsubscribed" value={audience ? String(audience.unsubscribed) : "—"} />
               <Row label="Donors" value={stats ? String(stats.donors) : "—"} />
               <Row label="Messages received" value={String(submissions.length)} />
@@ -674,7 +698,13 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function StatusPill({ tone, children }: { tone: "live" | "draft" | "empty"; children: React.ReactNode }) {
+function StatusPill({
+  tone,
+  children,
+}: {
+  tone: "live" | "draft" | "empty";
+  children: React.ReactNode;
+}) {
   const cls = {
     live: "bg-green-light text-green",
     draft: "bg-accent-light text-accent",

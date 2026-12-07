@@ -8,7 +8,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { http, setToken, getToken, type Stamped } from "@/lib/api";
+import {
+  http,
+  setToken,
+  getToken,
+  messageOf,
+  ApiError,
+  UNAUTHORIZED_EVENT,
+  type Stamped,
+} from "@/lib/api";
+import { toast } from "@/components/admin/Toast";
 import {
   impactStats as seedImpact,
   testimonials as seedTestimonials,
@@ -35,18 +44,13 @@ import {
 import nirmalaLogo from "@/assets/nirmala-logo.png";
 
 /* ------------------------------------------------------------------ *
- * NOTE: This is a FRONTEND-ONLY mock. Auth and content are persisted
- * to localStorage so the admin panel is fully functional without a
- * backend. Swap these providers for real API calls later — every
- * consumer reads through the hooks below, so it's a single-point change.
+ * Site content + admin session, backed by the REST API.
+ *
+ * The store is seeded with bundled fallback content so public pages render
+ * instantly, then replaced by the server's data. A signed-in admin also
+ * receives drafts; public pages read through `useContent()`, which strips
+ * anything unpublished, so a draft never leaks onto the live site.
  * ------------------------------------------------------------------ */
-
-// Demo credentials (frontend-only)
-export const DEMO_EMAIL = "admin@nirmala.org";
-export const DEMO_PASSWORD = "admin123";
-
-const SESSION_KEY = "nf_admin_session_v1";
-const CONTENT_KEY = "nf_admin_home_v1";
 
 const uid = () => {
   try {
@@ -282,7 +286,34 @@ export type CampaignInput = Omit<
   | "updatedAt"
 >;
 
+/** Homepage sections an admin can show or hide. Order = render order. */
+export const HOME_SECTIONS = [
+  { key: "hero", label: "Hero carousel", hint: "The big rotating banner at the top." },
+  { key: "mission", label: "Mission & vision", hint: "Mission, vision and values cards." },
+  { key: "programs", label: "Programs", hint: "Grid of published programs." },
+  { key: "impact", label: "Impact counters", hint: "Animated numbers (people reached, etc.)." },
+  { key: "rights", label: "Rights band", hint: "The disability-rights statement band." },
+  { key: "founder", label: "Founder spotlight", hint: "Founder photo and story teaser." },
+  { key: "testimonials", label: "Testimonials", hint: "Rotating quotes." },
+  { key: "news", label: "Latest news", hint: "The three newest published stories." },
+  {
+    key: "newsletter",
+    label: "Get involved & newsletter",
+    hint: "Ways to help and the sign-up form.",
+  },
+  { key: "partners", label: "Partners strip", hint: "Scrolling partner logos." },
+  { key: "donate", label: "Donate call-to-action", hint: "The closing donation banner." },
+] as const;
+
+export type HomeSectionKey = (typeof HOME_SECTIONS)[number]["key"];
+
+export type HomeLayout = {
+  /** Sections switched off by an admin. Empty = everything shows. */
+  hidden: HomeSectionKey[];
+};
+
 export type HomeContent = {
+  homeLayout: HomeLayout;
   heroSlides: HeroSlide[];
   impactStats: ImpactStat[];
   testimonials: Testimonial[];
@@ -320,6 +351,7 @@ export type ArrayContentKey =
 
 function defaultContent(): HomeContent {
   return {
+    homeLayout: { hidden: [] },
     heroSlides: [
       {
         id: uid(),
@@ -529,7 +561,12 @@ function defaultContent(): HomeContent {
 
 /* --------------------------- Auth ctx ---------------------------- */
 
-type AuthUser = { email: string; name: string };
+export type AuthUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "editor";
+};
 
 type AuthCtx = {
   user: AuthUser | null;
@@ -537,13 +574,11 @@ type AuthCtx = {
   ready: boolean;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
+  /** Replace the cached user after a profile edit. */
+  setUser: (u: AuthUser) => void;
 };
 
-/**
- * The one thing every orderable collection item is guaranteed to have.
- * Enough for the generic add/update/remove/reorder helpers below, which do
- * not care about the rest of a record's shape.
- */
+/** The one thing every collection item is guaranteed to have. */
 type Identified = { id: string };
 
 /** Frontend content-collection key → backend REST resource path. */
@@ -562,72 +597,104 @@ const ENDPOINTS: Record<ArrayContentKey, string> = {
   campaigns: "campaigns",
 };
 
+/** Human names for toasts ("Story saved", "Could not delete partner"). */
+const NOUN: Record<ArrayContentKey, string> = {
+  heroSlides: "Hero slide",
+  impactStats: "Impact counter",
+  testimonials: "Testimonial",
+  programs: "Program",
+  team: "Team member",
+  milestones: "Milestone",
+  stories: "Story",
+  getInvolved: "Get-involved option",
+  resources: "Resource",
+  galleryAlbums: "Album",
+  partners: "Partner",
+  campaigns: "Campaign",
+};
+
+/** Singleton sections and the settings key each is stored under. */
+export type SectionKey = "about" | "contactInfo" | "settings" | "footer" | "homeLayout";
+const SECTION_KEYS: Record<SectionKey, string> = {
+  about: "about",
+  contactInfo: "contact",
+  settings: "site",
+  footer: "footer",
+  homeLayout: "home",
+};
+const SECTION_NOUN: Record<SectionKey, string> = {
+  about: "About page",
+  contactInfo: "Contact details",
+  settings: "Site settings",
+  footer: "Footer",
+  homeLayout: "Homepage layout",
+};
+
 const AuthContext = createContext<AuthCtx | null>(null);
 
 /* -------------------------- Content ctx -------------------------- */
 
+/** Every mutator resolves `true` on success and `false` after showing the error. */
+type Add<T> = (item: Omit<T, "id">) => Promise<boolean>;
+type Update<T> = (id: string, item: Partial<Omit<T, "id">>) => Promise<boolean>;
+type Remove = (id: string) => Promise<boolean>;
+
 type ContentCtx = {
   content: HomeContent;
-  // Hero slides
-  addHeroSlide: (s: Omit<HeroSlide, "id">) => void;
-  updateHeroSlide: (id: string, s: Omit<HeroSlide, "id">) => void;
-  removeHeroSlide: (id: string) => void;
-  // Impact stats
-  addImpactStat: (s: Omit<ImpactStat, "id">) => void;
-  updateImpactStat: (id: string, s: Omit<ImpactStat, "id">) => void;
-  removeImpactStat: (id: string) => void;
-  // Testimonials
-  addTestimonial: (t: Omit<Testimonial, "id">) => void;
-  updateTestimonial: (id: string, t: Omit<Testimonial, "id">) => void;
-  removeTestimonial: (id: string) => void;
-  // Programs
-  addProgram: (p: Omit<AdminProgram, "id">) => void;
-  updateProgram: (id: string, p: Omit<AdminProgram, "id">) => void;
-  removeProgram: (id: string) => void;
-  // About (scalar fields)
-  setAbout: (patch: Partial<AboutContent>) => void;
-  // Team
-  addTeam: (t: Omit<TeamMember, "id">) => void;
-  updateTeam: (id: string, t: Omit<TeamMember, "id">) => void;
-  removeTeam: (id: string) => void;
-  // Milestones
-  addMilestone: (m: Omit<Milestone, "id">) => void;
-  updateMilestone: (id: string, m: Omit<Milestone, "id">) => void;
-  removeMilestone: (id: string) => void;
-  // Stories
-  addStory: (s: Omit<Story, "id">) => void;
-  updateStory: (id: string, s: Omit<Story, "id">) => void;
-  removeStory: (id: string) => void;
-  // Get involved
-  addInvolve: (w: Omit<InvolveWay, "id">) => void;
-  updateInvolve: (id: string, w: Omit<InvolveWay, "id">) => void;
-  removeInvolve: (id: string) => void;
-  // Contact info (scalar fields)
-  setContactInfo: (patch: Partial<ContactInfo>) => void;
-  // Settings & footer (scalar objects)
-  setSettings: (patch: Partial<SiteSettings>) => void;
-  setFooter: (patch: Partial<FooterContent>) => void;
-  // Resources
-  addResource: (r: Omit<Resource, "id">) => void;
-  updateResource: (id: string, r: Omit<Resource, "id">) => void;
-  removeResource: (id: string) => void;
-  // Gallery albums
-  addAlbum: (a: Omit<GalleryAlbum, "id">) => void;
-  updateAlbum: (id: string, a: Omit<GalleryAlbum, "id">) => void;
-  removeAlbum: (id: string) => void;
-  // Partners
-  addPartner: (p: Omit<PartnerItem, "id">) => void;
-  updatePartner: (id: string, p: Omit<PartnerItem, "id">) => void;
-  removePartner: (id: string) => void;
-  // Campaigns
-  addCampaign: (c: CampaignInput) => Promise<void>;
-  updateCampaign: (id: string, c: Partial<CampaignInput>) => Promise<void>;
-  removeCampaign: (id: string) => Promise<void>;
+  /** True until the first server fetch finishes. */
+  loading: boolean;
+  /** The server couldn't be reached on the last load: what's shown is not live data. */
+  loadError: boolean;
+  addHeroSlide: Add<HeroSlide>;
+  updateHeroSlide: Update<HeroSlide>;
+  removeHeroSlide: Remove;
+  addImpactStat: Add<ImpactStat>;
+  updateImpactStat: Update<ImpactStat>;
+  removeImpactStat: Remove;
+  addTestimonial: Add<Testimonial>;
+  updateTestimonial: Update<Testimonial>;
+  removeTestimonial: Remove;
+  addProgram: Add<AdminProgram>;
+  updateProgram: Update<AdminProgram>;
+  removeProgram: Remove;
+  addTeam: Add<TeamMember>;
+  updateTeam: Update<TeamMember>;
+  removeTeam: Remove;
+  addMilestone: Add<Milestone>;
+  updateMilestone: Update<Milestone>;
+  removeMilestone: Remove;
+  addStory: Add<Story>;
+  updateStory: Update<Story>;
+  removeStory: Remove;
+  addInvolve: Add<InvolveWay>;
+  updateInvolve: Update<InvolveWay>;
+  removeInvolve: Remove;
+  addResource: Add<Resource>;
+  updateResource: Update<Resource>;
+  removeResource: Remove;
+  addAlbum: Add<GalleryAlbum>;
+  updateAlbum: Update<GalleryAlbum>;
+  removeAlbum: Remove;
+  addPartner: Add<PartnerItem>;
+  updatePartner: Update<PartnerItem>;
+  removePartner: Remove;
+  addCampaign: (c: CampaignInput) => Promise<boolean>;
+  updateCampaign: (id: string, c: Partial<CampaignInput>) => Promise<boolean>;
+  removeCampaign: Remove;
   /** Re-pull campaign totals after donations settle. */
   refreshCampaigns: () => Promise<void>;
-  // Ordering (works on any array collection key)
+  /** Save a whole singleton section (About, Contact, Site, Footer, Homepage layout). */
+  saveSection: <K extends SectionKey>(key: K, data: HomeContent[K]) => Promise<boolean>;
+  /** Flip `published` on any collection that has it. */
+  setPublished: (
+    key: "programs" | "stories" | "campaigns",
+    id: string,
+    published: boolean,
+  ) => Promise<boolean>;
+  /** Move an item up/down; persisted via the reorder endpoint. */
   move: (collection: ArrayContentKey, id: string, dir: -1 | 1) => void;
-  resetAll: () => void;
+  /** Reload everything from the server. */
+  refresh: () => Promise<boolean>;
 };
 
 const ContentContext = createContext<ContentCtx | null>(null);
@@ -637,6 +704,8 @@ const ContentContext = createContext<ContentCtx | null>(null);
 export function AdminProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   // Seeded with local defaults so the public UI renders instantly, then the
   // real content from the backend replaces it once fetched.
   const [content, setContent] = useState<HomeContent>(() => defaultContent());
@@ -646,12 +715,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     contentRef.current = content;
   }, [content]);
 
-  const settingTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
-  /** Fetch every collection + singleton from the backend (public reads). */
+  /**
+   * Fetch every collection + singleton. Sent with the admin's token when
+   * there is one, so drafts come back too (public pages filter them out).
+   */
   const fetchAll = useCallback(async () => {
     const q = "?limit=500&sort=order";
-    const opt = { auth: false } as const;
+    const opt = { auth: !!getToken() } as const;
     const [
       settings,
       hero,
@@ -679,28 +749,35 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       http.get<Resource[]>(`/resources${q}`, opt).catch(() => null),
       http.get<GalleryAlbum[]>(`/gallery-albums${q}`, opt).catch(() => null),
       http.get<PartnerItem[]>(`/partners${q}`, opt).catch(() => null),
-      // Sent WITH auth so a signed-in admin also receives unpublished drafts.
-      http.get<Campaign[]>("/campaigns?all=true&limit=200&sort=order").catch(() => null),
+      http.get<Campaign[]>("/campaigns?all=true&limit=200&sort=order", opt).catch(() => null),
     ]);
-    setContent((c) => ({
-      ...c,
-      heroSlides: hero ?? c.heroSlides,
-      impactStats: impact ?? c.impactStats,
-      testimonials: testi ?? c.testimonials,
-      programs: progs ?? c.programs,
-      team: team ?? c.team,
-      milestones: miles ?? c.milestones,
-      stories: stories ?? c.stories,
-      getInvolved: involve ?? c.getInvolved,
-      resources: resc ?? c.resources,
-      galleryAlbums: albums ?? c.galleryAlbums,
-      partners: prtnrs ?? c.partners,
-      campaigns: camps ?? c.campaigns,
-      settings: settings?.site ? { ...c.settings, ...settings.site } : c.settings,
-      about: settings?.about ? { ...c.about, ...settings.about } : c.about,
-      contactInfo: settings?.contact ? { ...c.contactInfo, ...settings.contact } : c.contactInfo,
-      footer: settings?.footer ? { ...c.footer, ...settings.footer } : c.footer,
-    }));
+    const reached = [settings, hero, progs, stories, camps].some((x) => x !== null);
+    setLoadError(!reached);
+    if (!reached) return false;
+    setContent((c) => {
+      const s = (settings ?? {}) as Record<string, Record<string, unknown> | undefined>;
+      return {
+        ...c,
+        heroSlides: hero ?? c.heroSlides,
+        impactStats: impact ?? c.impactStats,
+        testimonials: testi ?? c.testimonials,
+        programs: progs ?? c.programs,
+        team: team ?? c.team,
+        milestones: miles ?? c.milestones,
+        stories: stories ?? c.stories,
+        getInvolved: involve ?? c.getInvolved,
+        resources: resc ?? c.resources,
+        galleryAlbums: albums ?? c.galleryAlbums,
+        partners: prtnrs ?? c.partners,
+        campaigns: camps ?? c.campaigns,
+        settings: s.site ? { ...c.settings, ...s.site } : c.settings,
+        about: s.about ? { ...c.about, ...s.about } : c.about,
+        contactInfo: s.contact ? { ...c.contactInfo, ...s.contact } : c.contactInfo,
+        footer: s.footer ? { ...c.footer, ...s.footer } : c.footer,
+        homeLayout: s.home ? { ...c.homeLayout, ...s.home } : c.homeLayout,
+      };
+    });
+    return true;
   }, []);
 
   // On mount: restore session (if a token exists) then load content.
@@ -710,61 +787,101 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         try {
           const u = await http.get<AuthUser>("/auth/me");
           setUser(u);
-        } catch {
-          setToken(null);
+        } catch (e) {
+          // Only a rejected token signs you out; a network blip keeps it
+          // so a refresh once the server is back restores the session.
+          if (e instanceof ApiError && e.status === 401) setToken(null);
         }
       }
-      await fetchAll().catch(() => {});
+      await fetchAll().catch(() => setLoadError(true));
       setReady(true);
+      setLoading(false);
     })();
   }, [fetchAll]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    try {
-      const res = await http.post<{ token: string; user: AuthUser }>(
-        "/auth/login",
-        { email, password },
-        { auth: false },
-      );
-      setToken(res.token);
-      setUser(res.user);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : "Sign in failed" };
-    }
+  // An authenticated call came back 401 — the session expired or the
+  // account was disabled. Drop the user; AdminShell redirects to sign-in.
+  useEffect(() => {
+    const onExpired = () => {
+      setUser((u) => {
+        if (u) toast.error("Your session has expired. Please sign in again.");
+        return null;
+      });
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onExpired);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onExpired);
   }, []);
 
+  const login = useCallback(
+    async (email: string, password: string) => {
+      try {
+        const res = await http.post<{ token: string; user: AuthUser }>(
+          "/auth/login",
+          { email: email.trim(), password },
+          { auth: false },
+        );
+        setToken(res.token);
+        setUser(res.user);
+        // Reload with the token so drafts appear in the admin lists.
+        fetchAll().catch(() => {});
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: messageOf(e, "Sign in failed") };
+      }
+    },
+    [fetchAll],
+  );
+
   const logout = useCallback(() => {
+    http.post("/auth/logout").catch(() => {});
     setToken(null);
     setUser(null);
-    http.post("/auth/logout").catch(() => {});
   }, []);
 
   const authValue = useMemo<AuthCtx>(
-    () => ({ user, isAuthed: !!user, ready, login, logout }),
+    () => ({ user, isAuthed: !!user, ready, login, logout, setUser }),
     [user, ready, login, logout],
   );
 
-  // API-backed collection mutators. Each hits the backend, then reconciles
-  // local state with the server's response (source of truth).
+  // API-backed collection mutators. Each hits the backend, reconciles local
+  // state with the server's response, and tells the user what happened.
   const contentValue = useMemo<ContentCtx>(() => {
     const addTo = async (key: ArrayContentKey, item: unknown) => {
       try {
-        const doc = await http.post<Identified>(`/${ENDPOINTS[key]}`, item);
-        setContent((c) => ({ ...c, [key]: [...(c[key] as Identified[]), doc] }));
+        const list = contentRef.current[key] as (Identified & { order?: number })[];
+        // News is newest-first: a new story goes to the top so it shows in
+        // "Latest stories" straight away. Everything else is appended.
+        const first = key === "stories";
+        const order = first
+          ? Math.min(0, ...list.map((it) => it.order ?? 0)) - 1
+          : Math.max(list.length - 1, ...list.map((it) => it.order ?? 0)) + 1;
+        const body = { ...(item as object), order };
+        const doc = await http.post<Identified>(`/${ENDPOINTS[key]}`, body);
+        setContent((c) => ({
+          ...c,
+          [key]: first ? [doc, ...(c[key] as Identified[])] : [...(c[key] as Identified[]), doc],
+        }));
+        toast.success(`${NOUN[key]} added`);
+        return true;
       } catch (e) {
-        console.error(`add ${key}`, e);
+        toast.error(`Could not add ${NOUN[key].toLowerCase()}: ${messageOf(e)}`);
+        return false;
       }
     };
-    const updateIn = async (key: ArrayContentKey, id: string, patch: unknown) => {
+    const updateIn = async (key: ArrayContentKey, id: string, patch: unknown, quiet = false) => {
       try {
-        const doc = await http.patch<Identified>(`/${ENDPOINTS[key]}/${id}`, patch);
+        // Never send server-owned fields back.
+        const { id: _id, createdAt: _c, updatedAt: _u, ...body } = patch as Record<string, unknown>;
+        const doc = await http.patch<Identified>(`/${ENDPOINTS[key]}/${id}`, body);
         setContent((c) => ({
           ...c,
           [key]: (c[key] as Identified[]).map((it) => (it.id === id ? doc : it)),
         }));
+        if (!quiet) toast.success(`${NOUN[key]} saved`);
+        return true;
       } catch (e) {
-        console.error(`update ${key}`, e);
+        toast.error(`Could not save ${NOUN[key].toLowerCase()}: ${messageOf(e)}`);
+        return false;
       }
     };
     const removeFrom = async (key: ArrayContentKey, id: string) => {
@@ -774,22 +891,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           ...c,
           [key]: (c[key] as Identified[]).filter((it) => it.id !== id),
         }));
+        toast.success(`${NOUN[key]} deleted`);
+        return true;
       } catch (e) {
-        console.error(`remove ${key}`, e);
+        toast.error(`Could not delete ${NOUN[key].toLowerCase()}: ${messageOf(e)}`);
+        return false;
       }
-    };
-    // Debounced save for singleton sections (about/contact/site/footer).
-    const saveSetting = (backendKey: string, field: keyof HomeContent) => {
-      clearTimeout(settingTimers.current[backendKey]);
-      settingTimers.current[backendKey] = setTimeout(() => {
-        http
-          .put(`/settings/${backendKey}`, contentRef.current[field])
-          .catch((e) => console.error("save setting", e));
-      }, 500);
     };
 
     return {
       content,
+      loading,
+      loadError,
       addHeroSlide: (s) => addTo("heroSlides", s),
       updateHeroSlide: (id, s) => updateIn("heroSlides", id, s),
       removeHeroSlide: (id) => removeFrom("heroSlides", id),
@@ -799,15 +912,9 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       addTestimonial: (t) => addTo("testimonials", t),
       updateTestimonial: (id, t) => updateIn("testimonials", id, t),
       removeTestimonial: (id) => removeFrom("testimonials", id),
-      addProgram: (p) => {
-        addTo("programs", p);
-      },
+      addProgram: (p) => addTo("programs", p),
       updateProgram: (id, p) => updateIn("programs", id, p),
       removeProgram: (id) => removeFrom("programs", id),
-      setAbout: (patch) => {
-        setContent((c) => ({ ...c, about: { ...c.about, ...patch } }));
-        saveSetting("about", "about");
-      },
       addTeam: (t) => addTo("team", t),
       updateTeam: (id, t) => updateIn("team", id, t),
       removeTeam: (id) => removeFrom("team", id),
@@ -820,18 +927,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       addInvolve: (w) => addTo("getInvolved", w),
       updateInvolve: (id, w) => updateIn("getInvolved", id, w),
       removeInvolve: (id) => removeFrom("getInvolved", id),
-      setContactInfo: (patch) => {
-        setContent((c) => ({ ...c, contactInfo: { ...c.contactInfo, ...patch } }));
-        saveSetting("contact", "contactInfo");
-      },
-      setSettings: (patch) => {
-        setContent((c) => ({ ...c, settings: { ...c.settings, ...patch } }));
-        saveSetting("site", "settings");
-      },
-      setFooter: (patch) => {
-        setContent((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
-        saveSetting("footer", "footer");
-      },
       addResource: (r) => addTo("resources", r),
       updateResource: (id, r) => updateIn("resources", id, r),
       removeResource: (id) => removeFrom("resources", id),
@@ -849,11 +944,37 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           const list = await http.get<Campaign[]>("/campaigns?all=true&limit=200&sort=order");
           setContent((c) => ({ ...c, campaigns: list }));
         } catch (e) {
-          console.error("refresh campaigns", e);
+          toast.error(`Could not refresh campaigns: ${messageOf(e)}`);
         }
       },
+      saveSection: async (key, data) => {
+        try {
+          const saved = await http.put<HomeContent[typeof key]>(
+            `/settings/${SECTION_KEYS[key]}`,
+            data,
+          );
+          setContent((c) => ({ ...c, [key]: { ...c[key], ...(saved as object) } }));
+          toast.success(`${SECTION_NOUN[key]} saved — the live site is updated`);
+          return true;
+        } catch (e) {
+          toast.error(`Could not save ${SECTION_NOUN[key].toLowerCase()}: ${messageOf(e)}`);
+          return false;
+        }
+      },
+      setPublished: async (key, id, published) => {
+        const ok = await updateIn(key, id, { published }, true);
+        if (ok) {
+          toast.success(
+            published
+              ? `${NOUN[key]} published — visible on the live site`
+              : `${NOUN[key]} hidden — moved to drafts`,
+          );
+        }
+        return ok;
+      },
       move: (collection, id, dir) => {
-        const arr = [...(contentRef.current[collection] as Identified[])];
+        const before = contentRef.current[collection] as Identified[];
+        const arr = [...before];
         const i = arr.findIndex((it) => it.id === id);
         const j = i + dir;
         if (i < 0 || j < 0 || j >= arr.length) return;
@@ -863,13 +984,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           .patch(`/${ENDPOINTS[collection]}/reorder`, {
             items: arr.map((it, idx) => ({ id: it.id, order: idx })),
           })
-          .catch((e) => console.error("reorder", e));
+          .catch((e) => {
+            // Put it back so the screen matches what is really saved.
+            setContent((c) => ({ ...c, [collection]: before }));
+            toast.error(`Could not change the order: ${messageOf(e)}`);
+          });
       },
-      resetAll: () => {
-        fetchAll().catch(() => {});
-      },
+      refresh: () => fetchAll(),
     };
-  }, [content, fetchAll]);
+  }, [content, loading, loadError, fetchAll]);
 
   return (
     <AuthContext.Provider value={authValue}>
@@ -878,9 +1001,22 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Convenience read-only hook for public pages. */
-export function useContent() {
-  return useHomeContent().content;
+/**
+ * Read-only hook for PUBLIC pages: the same content with every unpublished
+ * program, story and campaign removed. An admin browsing the live site in
+ * another tab therefore sees exactly what visitors see.
+ */
+export function useContent(): HomeContent {
+  const { content } = useHomeContent();
+  return useMemo(
+    () => ({
+      ...content,
+      programs: content.programs.filter((p) => p.published !== false),
+      stories: content.stories.filter((s) => s.published !== false),
+      campaigns: content.campaigns.filter((c) => c.published !== false),
+    }),
+    [content],
+  );
 }
 
 export function useAuth() {
@@ -889,6 +1025,7 @@ export function useAuth() {
   return ctx;
 }
 
+/** Full content (drafts included) plus mutators — for the admin panel. */
 export function useHomeContent() {
   const ctx = useContext(ContentContext);
   if (!ctx) throw new Error("useHomeContent must be used within AdminProvider");

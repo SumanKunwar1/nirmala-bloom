@@ -1,96 +1,240 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Pencil, Eye, EyeOff } from "lucide-react";
+import { Plus, Pencil, Newspaper, ExternalLink } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { Empty, RemoveBtn } from "@/components/admin/AdminCard";
-import { AdminModal, ConfirmDialog, Field, TextInput, TextArea } from "@/components/admin/AdminModal";
+import { Empty, PublishBadge, RemoveBtn, SearchBox, Segmented } from "@/components/admin/AdminCard";
+import {
+  AdminModal,
+  Btn,
+  ConfirmDialog,
+  Field,
+  Switch,
+  TextInput,
+  TextArea,
+} from "@/components/admin/AdminModal";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { RichTextEditor } from "@/components/admin/RichTextEditor";
+import { useEditor } from "@/components/admin/useEditor";
 import { useHomeContent, type Story } from "@/lib/admin/context";
+import { htmlToText } from "@/lib/sanitize";
+import { slugify } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/stories")({
   component: StoriesAdminPage,
 });
 
-const CATEGORIES = ["News", "Events", "Stories", "Press"];
+const DEFAULT_CATEGORIES = ["News", "Events", "Stories", "Press"];
 
-type Draft = Omit<Story, "id">;
+type Draft = Omit<Story, "id" | "createdAt" | "updatedAt">;
+
+const today = () =>
+  new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
 const empty = (): Draft => ({
   title: "",
   slug: "",
-  category: CATEGORIES[0],
-  date: "",
+  category: DEFAULT_CATEGORIES[0],
+  date: today(),
   excerpt: "",
-  readTime: "3 min",
+  readTime: "",
   image: "",
   body: "",
-  published: true,
+  published: false,
 });
 
-const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+/** "December 8, 2025" ⇄ "2025-12-08" for the date picker. */
+function toIso(display: string) {
+  const t = Date.parse(display);
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function fromIso(iso: string) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function readTimeOf(html: string) {
+  const words = htmlToText(html).split(/\s+/).filter(Boolean).length;
+  return `${Math.max(1, Math.round(words / 200))} min`;
+}
+
+type Filter = "all" | "live" | "draft";
 
 function StoriesAdminPage() {
   const store = useHomeContent();
-  const stories = store.content.stories ?? [];
-  const [modal, setModal] = useState<{ open: boolean; id: string | null; data: Draft; slugTouched: boolean }>({
-    open: false,
-    id: null,
-    data: empty(),
-    slugTouched: false,
-  });
-  const [del, setDel] = useState<string | null>(null);
+  const stories = useMemo(() => store.content.stories ?? [], [store.content.stories]);
+  const ed = useEditor(empty);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [del, setDel] = useState<Story | null>(null);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [toggling, setToggling] = useState<string | null>(null);
 
-  const openNew = () => setModal({ open: true, id: null, data: empty(), slugTouched: false });
+  const categories = useMemo(
+    () =>
+      Array.from(
+        new Set([...DEFAULT_CATEGORIES, ...stories.map((s) => s.category).filter(Boolean)]),
+      ),
+    [stories],
+  );
+
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return stories.filter((s) => {
+      if (filter === "live" && !s.published) return false;
+      if (filter === "draft" && s.published) return false;
+      return !needle || `${s.title} ${s.excerpt} ${s.category}`.toLowerCase().includes(needle);
+    });
+  }, [stories, q, filter]);
+
+  const slugTaken = stories.some((s) => s.slug === ed.data.slug && s.id !== ed.id);
+
+  const openNew = () => {
+    setSlugTouched(false);
+    ed.openNew();
+  };
   const openEdit = (s: Story) => {
-    const { id, ...rest } = s;
-    setModal({ open: true, id, data: { ...rest }, slugTouched: true });
+    setSlugTouched(true);
+    ed.openEdit(s.id, s);
   };
-  const close = () => setModal((m) => ({ ...m, open: false }));
-  const setD = (patch: Partial<Draft>) => setModal((m) => ({ ...m, data: { ...m.data, ...patch } }));
 
-  const save = () => {
-    const data = { ...modal.data, slug: modal.data.slug || slugify(modal.data.title) };
-    if (modal.id) store.updateStory(modal.id, data);
-    else store.addStory(data);
-    close();
-  };
+  const save = (publish?: boolean) =>
+    ed.save((d, id) => {
+      const data: Draft = {
+        ...d,
+        title: d.title.trim(),
+        slug: d.slug || slugify(d.title),
+        excerpt: d.excerpt.trim() || htmlToText(d.body).slice(0, 180),
+        readTime: d.readTime.trim() || readTimeOf(d.body),
+        published: publish ?? d.published,
+      };
+      return id ? store.updateStory(id, data) : store.addStory(data);
+    });
+
+  const live = stories.filter((s) => s.published).length;
 
   return (
     <AdminShell
-      title="News & Stories"
-      subtitle="Publish updates, events, and stories from the field."
+      title="News & stories"
+      subtitle="Write updates, event reports and stories from the field."
       actions={
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5">
-          <Plus style={{ width: 16, height: 16 }} /> Add story
-        </button>
+        <Btn onClick={openNew}>
+          <Plus style={{ width: 16, height: 16 }} /> Write a story
+        </Btn>
       }
     >
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          placeholder="Search stories…"
+          className="sm:max-w-xs sm:flex-1"
+        />
+        <Segmented
+          label="Filter stories"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { key: "all", label: "All", count: stories.length },
+            { key: "live", label: "Live", count: live },
+            { key: "draft", label: "Drafts", count: stories.length - live },
+          ]}
+        />
+      </div>
+
       {stories.length === 0 ? (
-        <Empty text="No stories yet. Add your first one." />
+        <Empty
+          icon={Newspaper}
+          title="No stories yet"
+          text="Stories appear on the News page and the three newest show on the home page."
+          action={
+            <Btn onClick={openNew}>
+              <Plus style={{ width: 15, height: 15 }} /> Write your first story
+            </Btn>
+          }
+        />
+      ) : visible.length === 0 ? (
+        <Empty text="No stories match your search." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {stories.map((s) => (
-            <div key={s.id} className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card soft-shadow transition-shadow hover:soft-shadow-lg">
-              <div className="relative aspect-[16/9] overflow-hidden bg-muted">
-                {s.image && <img src={s.image} alt={s.title} className="h-full w-full object-cover" />}
+          {visible.map((s) => (
+            <div
+              key={s.id}
+              data-testid="story-card"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card soft-shadow transition-shadow hover:soft-shadow-lg"
+            >
+              <button
+                type="button"
+                onClick={() => openEdit(s)}
+                className="relative block aspect-[16/9] overflow-hidden bg-muted text-left"
+              >
+                {s.image ? (
+                  <img
+                    src={s.image}
+                    alt=""
+                    className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
+                  />
+                ) : (
+                  <div className="grid h-full place-items-center text-text/30">
+                    <Newspaper className="h-8 w-8" />
+                  </div>
+                )}
                 <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-primary backdrop-blur">
                   {s.category}
                 </span>
-                <span className={`absolute right-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur ${s.published ? "bg-green-light/90 text-green" : "bg-muted/90 text-text/60"}`}>
-                  {s.published ? <Eye style={{ width: 12, height: 12 }} /> : <EyeOff style={{ width: 12, height: 12 }} />}
-                  {s.published ? "Published" : "Draft"}
+                <span className="absolute right-3 top-3">
+                  <PublishBadge published={s.published} />
                 </span>
-              </div>
+              </button>
               <div className="flex flex-1 flex-col p-4">
-                <div className="text-xs text-text/50">{s.date} · {s.readTime}</div>
-                <h3 className="mt-1 font-display text-base font-semibold leading-snug text-ink">{s.title}</h3>
+                <div className="text-xs text-text/50">
+                  {[s.date, s.readTime].filter(Boolean).join(" · ")}
+                </div>
+                <h3 className="mt-1 font-display text-base font-semibold leading-snug text-ink">
+                  {s.title}
+                </h3>
                 <p className="mt-1 line-clamp-2 flex-1 text-sm text-text/65">{s.excerpt}</p>
-                <div className="mt-3 flex items-center gap-1 border-t border-border pt-3">
-                  <button type="button" onClick={() => openEdit(s)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary hover:bg-primary-pale">
-                    <Pencil style={{ width: 14, height: 14 }} /> Edit
-                  </button>
-                  <div className="ml-auto"><RemoveBtn onClick={() => setDel(s.id)} /></div>
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <Switch
+                    checked={s.published}
+                    disabled={toggling === s.id}
+                    onChange={async (v) => {
+                      setToggling(s.id);
+                      await store.setPublished("stories", s.id, v);
+                      setToggling(null);
+                    }}
+                    label={s.published ? "Live" : "Draft"}
+                  />
+                  <div className="ml-auto flex items-center gap-0.5">
+                    {s.published && (
+                      <a
+                        href={`/news/${s.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`View “${s.title}” on the website`}
+                        title="View on website"
+                        className="grid h-9 w-9 place-items-center rounded-lg text-text/50 hover:bg-muted hover:text-ink"
+                      >
+                        <ExternalLink style={{ width: 15, height: 15 }} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEdit(s)}
+                      aria-label={`Edit “${s.title}”`}
+                      title="Edit"
+                      className="grid h-9 w-9 place-items-center rounded-lg text-text/60 hover:bg-primary-pale hover:text-primary"
+                    >
+                      <Pencil style={{ width: 15, height: 15 }} />
+                    </button>
+                    <RemoveBtn onClick={() => setDel(s)} label={`Delete “${s.title}”`} />
+                  </div>
                 </div>
               </div>
             </div>
@@ -99,65 +243,153 @@ function StoriesAdminPage() {
       )}
 
       <AdminModal
-        open={modal.open}
-        onClose={close}
-        title={modal.id ? "Edit story" : "Add story"}
-        description="Write and publish a news post or story."
-        maxWidth="max-w-2xl"
+        open={ed.open}
+        onClose={ed.close}
+        dirty={ed.dirty}
+        title={ed.isNew ? "Write a story" : "Edit story"}
+        description={
+          ed.data.published
+            ? "This story is live on the website."
+            : "Drafts are only visible here until you publish them."
+        }
+        maxWidth="max-w-3xl"
         footer={
           <>
-            <button type="button" onClick={close} className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-text/80 hover:bg-muted">Cancel</button>
-            <button type="button" disabled={!modal.data.title.trim()} onClick={save} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-              {modal.id ? "Save changes" : "Publish"}
-            </button>
+            <Btn variant="secondary" onClick={ed.close} className="mr-auto">
+              Cancel
+            </Btn>
+            {ed.data.published ? (
+              <>
+                <Btn
+                  variant="secondary"
+                  disabled={ed.saving || !ed.data.title.trim() || slugTaken}
+                  onClick={() => save(false)}
+                >
+                  Unpublish
+                </Btn>
+                <Btn
+                  busy={ed.saving}
+                  disabled={!ed.data.title.trim() || slugTaken}
+                  onClick={() => save()}
+                >
+                  Save changes
+                </Btn>
+              </>
+            ) : (
+              <>
+                <Btn
+                  variant="secondary"
+                  disabled={ed.saving || !ed.data.title.trim() || slugTaken}
+                  onClick={() => save(false)}
+                >
+                  Save draft
+                </Btn>
+                <Btn
+                  busy={ed.saving}
+                  disabled={!ed.data.title.trim() || slugTaken}
+                  onClick={() => save(true)}
+                >
+                  Publish
+                </Btn>
+              </>
+            )}
           </>
         }
       >
         <div className="space-y-4">
-          <Field label="Title">
+          <Field label="Title" required>
             <TextInput
-              value={modal.data.title}
+              value={ed.data.title}
               onChange={(e) => {
                 const title = e.target.value;
-                setModal((m) => ({ ...m, data: { ...m.data, title, slug: m.slugTouched ? m.data.slug : slugify(title) } }));
+                ed.set(slugTouched ? { title } : { title, slug: slugify(title) });
+              }}
+              placeholder="e.g. 40 children join our first inclusive sports camp"
+            />
+          </Field>
+          <Field label="Cover image">
+            <ImagePicker
+              value={ed.data.image}
+              onChange={(v) => ed.set({ image: v })}
+              aspect="16 / 9"
+            />
+          </Field>
+          <Field label="Story">
+            <RichTextEditor
+              value={ed.data.body}
+              onChange={(v) => ed.set({ body: v })}
+              minHeight={260}
+              placeholder="Write the full story here…"
+            />
+          </Field>
+          <Field
+            label="Short summary"
+            hint="Shown on story cards. Leave empty to use the first lines of the story."
+          >
+            <TextArea
+              rows={2}
+              value={ed.data.excerpt}
+              onChange={(e) => ed.set({ excerpt: e.target.value })}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Category" hint="Pick one or type a new one.">
+              <TextInput
+                list="story-categories"
+                value={ed.data.category}
+                onChange={(e) => ed.set({ category: e.target.value })}
+              />
+            </Field>
+            <Field label="Date">
+              <TextInput
+                type="date"
+                value={toIso(ed.data.date)}
+                onChange={(e) => ed.set({ date: fromIso(e.target.value) })}
+              />
+            </Field>
+            <Field label="Reading time" hint="Leave empty to calculate it.">
+              <TextInput
+                value={ed.data.readTime}
+                onChange={(e) => ed.set({ readTime: e.target.value })}
+                placeholder={readTimeOf(ed.data.body)}
+              />
+            </Field>
+          </div>
+          <datalist id="story-categories">
+            {categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+          <Field
+            label="Web address"
+            error={
+              slugTaken ? "Another story already uses this address — change it slightly." : null
+            }
+            hint={`nirmalafoundation.org.np/news/${ed.data.slug || slugify(ed.data.title) || "…"}`}
+          >
+            <TextInput
+              value={ed.data.slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                ed.set({ slug: slugify(e.target.value) });
               }}
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="URL slug">
-              <TextInput value={modal.data.slug} onChange={(e) => setModal((m) => ({ ...m, slugTouched: true, data: { ...m.data, slug: slugify(e.target.value) } }))} />
-            </Field>
-            <Field label="Category">
-              <select value={modal.data.category} onChange={(e) => setD({ category: e.target.value })} className="w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Date" hint='e.g. "December 8, 2025"'>
-              <TextInput value={modal.data.date} onChange={(e) => setD({ date: e.target.value })} placeholder="December 8, 2025" />
-            </Field>
-            <Field label="Read time">
-              <TextInput value={modal.data.readTime} onChange={(e) => setD({ readTime: e.target.value })} placeholder="4 min" />
-            </Field>
-          </div>
-          <Field label="Excerpt" hint="Short summary shown on cards.">
-            <TextArea rows={2} value={modal.data.excerpt} onChange={(e) => setD({ excerpt: e.target.value })} />
-          </Field>
-          <Field label="Cover image">
-            <ImagePicker value={modal.data.image} onChange={(v) => setD({ image: v })} aspect="16 / 9" />
-          </Field>
-          <Field label="Body">
-            <RichTextEditor value={modal.data.body} onChange={(v) => setD({ body: v })} minHeight={200} />
-          </Field>
-          <label className="flex items-center gap-3">
-            <input type="checkbox" checked={modal.data.published} onChange={(e) => setD({ published: e.target.checked })} className="h-4 w-4 accent-[var(--color-primary)]" />
-            <span className="text-sm font-semibold text-ink">Published</span>
-          </label>
         </div>
       </AdminModal>
 
-      <ConfirmDialog open={del !== null} onClose={() => setDel(null)} onConfirm={() => del && store.removeStory(del)} title="Delete story?" message="This story will be permanently removed. This can't be undone." />
+      <ConfirmDialog
+        open={del !== null}
+        onClose={() => setDel(null)}
+        onConfirm={() => (del ? store.removeStory(del.id) : false)}
+        title="Delete this story?"
+        message={
+          <>
+            “{del?.title}” will be permanently removed. If you only want to hide it, switch it to{" "}
+            <strong>Draft</strong> instead.
+          </>
+        }
+      />
     </AdminShell>
   );
 }

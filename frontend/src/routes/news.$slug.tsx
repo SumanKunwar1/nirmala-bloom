@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { usePageMeta } from "@/lib/meta";
+import { RichText } from "@/components/shared/RichText";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { newsImages } from "@/lib/images";
 import { useContent, type Story } from "@/lib/admin/context";
@@ -51,9 +53,7 @@ function NewsDetail() {
     };
   }, [slug, cached]);
 
-  useEffect(() => {
-    if (post) document.title = `${post.title} | Nirmala Foundation`;
-  }, [post]);
+  usePageMeta(post ? `${post.title} | Nirmala Foundation` : undefined, post?.excerpt || undefined);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -135,12 +135,7 @@ function NewsDetail() {
 
       <div className="mx-auto max-w-3xl px-6 mt-12 text-text/85 leading-loose">
         <p className="text-xl text-ink mb-6">{post.excerpt}</p>
-        {post.body && (
-          <div
-            className="rte-render space-y-4 text-lg"
-            dangerouslySetInnerHTML={{ __html: post.body }}
-          />
-        )}
+        {post.body && <RichText value={post.body} className="rte-render text-lg" />}
       </div>
 
       {/* Share links that actually share. */}

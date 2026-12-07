@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { RichText } from "@/components/shared/RichText";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { PageHero } from "@/components/shared/PageHero";
@@ -21,7 +22,16 @@ export const Route = createFileRoute("/partners")({
   component: PartnersPage,
 });
 
-const filters = ["All", "International", "National", "Strategic", "Programme", "Corporate", "Community", "Media"] as const;
+const filters = [
+  "All",
+  "International",
+  "National",
+  "Strategic",
+  "Programme",
+  "Corporate",
+  "Community",
+  "Media",
+] as const;
 type Filter = (typeof filters)[number];
 
 const benefits = [
@@ -43,10 +53,30 @@ const benefits = [
 ];
 
 const partnershipTypes = [
-  { icon: "🧭", title: "Strategic", color: "#5B2C86", text: "Multi-year MOUs co-designing programmes and policy advocacy." },
-  { icon: "🎯", title: "Programme", color: "#D9732B", text: "Funding or in-kind support for a specific programme line." },
-  { icon: "🏢", title: "Corporate", color: "#0891B2", text: "CSR partnerships, employee giving, matched donations." },
-  { icon: "📣", title: "Media", color: "#2D7A4F", text: "Press features, co-produced stories, platform amplification." },
+  {
+    icon: "🧭",
+    title: "Strategic",
+    color: "#5B2C86",
+    text: "Multi-year MOUs co-designing programmes and policy advocacy.",
+  },
+  {
+    icon: "🎯",
+    title: "Programme",
+    color: "#D9732B",
+    text: "Funding or in-kind support for a specific programme line.",
+  },
+  {
+    icon: "🏢",
+    title: "Corporate",
+    color: "#0891B2",
+    text: "CSR partnerships, employee giving, matched donations.",
+  },
+  {
+    icon: "📣",
+    title: "Media",
+    color: "#2D7A4F",
+    text: "Press features, co-produced stories, platform amplification.",
+  },
 ];
 
 function PartnersPage() {
@@ -146,7 +176,10 @@ function PartnersPage() {
                     }}
                   />
                   <span className="absolute top-5 left-5 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: featured.color }} />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ background: featured.color }}
+                    />
                     Featured partner
                   </span>
                 </div>
@@ -167,7 +200,10 @@ function PartnersPage() {
                     <PartnerPill color={featured.color}>{featured.type}</PartnerPill>
                     <PartnerPill color={featured.color}>Partner since {featured.since}</PartnerPill>
                   </div>
-                  <p className="text-text/80 leading-relaxed">{featured.desc}</p>
+                  <RichText
+                    value={featured.desc}
+                    className="rte-render text-text/80 leading-relaxed"
+                  />
                   <div className="mt-5">
                     <div className="text-xs font-semibold uppercase tracking-wider text-text/55 mb-2">
                       Areas we collaborate on
@@ -291,12 +327,15 @@ function PartnersPage() {
       <section className="py-24">
         <div className="mx-auto max-w-6xl px-6 grid lg:grid-cols-12 gap-12 items-start">
           <ScrollReveal className="lg:col-span-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.22em] text-accent mb-3">How It Works</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.22em] text-accent mb-3">
+              How It Works
+            </div>
             <h2 className="font-display text-3xl md:text-4xl font-semibold text-ink leading-tight">
               A simple, four-step path.
             </h2>
             <p className="mt-4 text-text/75 leading-relaxed">
-              We keep onboarding light. Most partnerships go from first email to signed MOU in under three weeks.
+              We keep onboarding light. Most partnerships go from first email to signed MOU in under
+              three weeks.
             </p>
             <Link
               to="/contact"
@@ -330,7 +369,9 @@ function PartnersPage() {
                     0{i + 1}
                   </div>
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-ink leading-tight">{s.t}</h3>
+                    <h3 className="font-display text-lg font-semibold text-ink leading-tight">
+                      {s.t}
+                    </h3>
                     <p className="text-text/70 text-sm mt-1 leading-relaxed">{s.d}</p>
                   </div>
                 </div>
@@ -343,7 +384,12 @@ function PartnersPage() {
       {/* ---------------- CTA ---------------- */}
       <section className="relative py-24 overflow-hidden grain">
         <div className="absolute inset-0">
-          <img src={imgs.heroCommunity} alt="" aria-hidden className="w-full h-full object-cover ken-burns" />
+          <img
+            src={imgs.heroCommunity}
+            alt=""
+            aria-hidden
+            className="w-full h-full object-cover ken-burns"
+          />
           <div
             className="absolute inset-0"
             style={{
@@ -437,11 +483,17 @@ function PartnerCard({ partner }: { partner: PartnerItem }) {
           {partner.type} · Partner since {partner.since}
         </div>
 
-        <p className="text-text/75 text-sm mt-3 leading-relaxed flex-1">{partner.desc}</p>
+        <RichText
+          value={partner.desc}
+          className="rte-render text-text/75 text-sm mt-3 leading-relaxed flex-1"
+        />
 
         <div className="mt-4 flex flex-wrap gap-1.5">
           {partner.areas.map((a) => (
-            <span key={a} className="text-[11px] bg-primary-pale text-primary rounded-full px-2.5 py-1 font-medium">
+            <span
+              key={a}
+              className="text-[11px] bg-primary-pale text-primary rounded-full px-2.5 py-1 font-medium"
+            >
               {a}
             </span>
           ))}

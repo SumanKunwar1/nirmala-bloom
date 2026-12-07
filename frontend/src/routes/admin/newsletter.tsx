@@ -36,11 +36,17 @@ function NewsletterAdminPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [del, setDel] = useState<Subscriber | null>(null);
-  const [stats, setStats] = useState<{ total: number; active: number; unsubscribed: number } | null>(null);
+  const [stats, setStats] = useState<{
+    total: number;
+    active: number;
+    unsubscribed: number;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    getNewsletterStats().then(setStats).catch(() => {});
+    getNewsletterStats()
+      .then(setStats)
+      .catch(() => {});
   }, [subscribers.length]);
 
   const flash = (m: string) => {
@@ -61,7 +67,9 @@ function NewsletterAdminPage() {
   /** Group by where people signed up, so you can see what converts. */
   const bySource = useMemo(() => {
     const map = new Map<string, number>();
-    subscribers.forEach((s) => map.set(s.source || "unknown", (map.get(s.source || "unknown") ?? 0) + 1));
+    subscribers.forEach((s) =>
+      map.set(s.source || "unknown", (map.get(s.source || "unknown") ?? 0) + 1),
+    );
     return [...map.entries()].sort((a, b) => b[1] - a[1]);
   }, [subscribers]);
 
@@ -81,7 +89,12 @@ function NewsletterAdminPage() {
   };
 
   const cards = [
-    { label: "Total subscribers", value: stats?.total ?? subscribers.length, icon: Mails, color: "#5B2C86" },
+    {
+      label: "Total subscribers",
+      value: stats?.total ?? subscribers.length,
+      icon: Mails,
+      color: "#5B2C86",
+    },
     { label: "Active", value: stats?.active ?? 0, icon: UserCheck, color: "#2E7D5B" },
     { label: "Unsubscribed", value: stats?.unsubscribed ?? 0, icon: UserMinus, color: "#D9732B" },
   ];
@@ -126,7 +139,9 @@ function NewsletterAdminPage() {
             />
             <button
               type="button"
-              onClick={() => copySubscriberEmails().then((n) => flash(`Copied ${n} active address(es).`))}
+              onClick={() =>
+                copySubscriberEmails().then((n) => flash(`Copied ${n} active address(es).`))
+              }
               className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-semibold text-text/80 hover:bg-muted"
             >
               <Copy style={{ width: 15, height: 15 }} /> Copy active
@@ -225,7 +240,9 @@ function NewsletterAdminPage() {
       <ConfirmDialog
         open={del !== null}
         onClose={() => setDel(null)}
-        onConfirm={() => del && deleteSubscriber(del.id)}
+        onConfirm={() =>
+          del ? deleteSubscriber(del.id).then(() => flash("Subscriber removed.")) : true
+        }
         title="Remove subscriber?"
         message={`${del?.email ?? "This address"} will be permanently deleted from the list.`}
       />

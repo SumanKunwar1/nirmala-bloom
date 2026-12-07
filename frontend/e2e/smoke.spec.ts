@@ -1,6 +1,16 @@
 import { test, expect } from "@playwright/test";
 
-const pages = ["/", "/about", "/programs", "/news", "/gallery", "/partners", "/resources", "/contact", "/donate"];
+const pages = [
+  "/",
+  "/about",
+  "/programs",
+  "/news",
+  "/gallery",
+  "/partners",
+  "/resources",
+  "/contact",
+  "/donate",
+];
 
 test.describe("smoke", () => {
   for (const path of pages) {
@@ -23,7 +33,10 @@ test.describe("smoke", () => {
   test("home page links to donate", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Nirmala Foundation/);
-    await page.getByRole("link", { name: /donate/i }).first().click();
+    await page
+      .getByRole("link", { name: /donate/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/donate/);
   });
 });

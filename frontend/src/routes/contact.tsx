@@ -89,13 +89,29 @@ function ContactPage() {
             onSubmit={submit}
           >
             <div className="eyebrow mb-2">Send a Message</div>
-            <h2 className="font-display text-2xl font-bold heading-rule mb-2">We&apos;d love to hear from you</h2>
+            <h2 className="font-display text-2xl font-bold heading-rule mb-2">
+              We&apos;d love to hear from you
+            </h2>
             <div className="grid sm:grid-cols-2 gap-4">
-              <Input placeholder="Full name" value={form.name} onChange={(e) => set("name", e.target.value)} />
-              <Input placeholder="Email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+              <Input
+                placeholder="Full name"
+                value={form.name}
+                onChange={(e) => set("name", e.target.value)}
+              />
+              <Input
+                placeholder="Email"
+                type="email"
+                value={form.email}
+                onChange={(e) => set("email", e.target.value)}
+              />
             </div>
-            <Input placeholder="Phone (optional)" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+            <Input
+              placeholder="Phone (optional)"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+            />
             <select
+              aria-label="Subject"
               value={form.subject}
               onChange={(e) => set("subject", e.target.value)}
               className="w-full rounded-2xl border border-border px-4 py-3 outline-none focus:border-primary bg-white"
@@ -107,6 +123,7 @@ function ContactPage() {
               ))}
             </select>
             <textarea
+              aria-label="Your message"
               placeholder="Your message"
               rows={6}
               value={form.message}
@@ -118,7 +135,11 @@ function ContactPage() {
                 {error}
               </p>
             )}
-            <button type="submit" disabled={sending} className="btn-pill btn-accent disabled:opacity-60">
+            <button
+              type="submit"
+              disabled={sending}
+              className="btn-pill btn-accent disabled:opacity-60"
+            >
               {sending ? "Sending…" : "Send Message →"}
             </button>
           </form>
@@ -159,6 +180,7 @@ function ContactPage() {
 function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
+      aria-label={props.placeholder}
       {...props}
       className="w-full rounded-2xl border border-border px-4 py-3 outline-none focus:border-primary transition-colors"
     />

@@ -12,8 +12,18 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Empty } from "@/components/admin/AdminCard";
-import { AdminModal, ConfirmDialog, Field, TextInput, TextArea } from "@/components/admin/AdminModal";
+import {
+  AdminModal,
+  Btn,
+  ConfirmDialog,
+  Field,
+  Switch,
+  TextInput,
+  TextArea,
+} from "@/components/admin/AdminModal";
 import { ImagePicker } from "@/components/admin/ImagePicker";
+import { RichTextEditor } from "@/components/admin/RichTextEditor";
+import { slugify } from "@/lib/utils";
 import { useHomeContent, type Campaign, type CampaignInput } from "@/lib/admin/context";
 import { campaignImages } from "@/lib/images";
 
@@ -43,16 +53,13 @@ function blank(): CampaignInput {
     programSlug: "",
     currency: "NPR",
     active: true,
-    published: true,
+    published: false,
     endsAt: null,
     seoTitle: "",
     seoDescription: "",
     seoKeywords: "",
   };
 }
-
-const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 function CampaignsAdminPage() {
   const { content, addCampaign, updateCampaign, removeCampaign, refreshCampaigns, move } =
@@ -65,6 +72,9 @@ function CampaignsAdminPage() {
   const [del, setDel] = useState<Campaign | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initial, setInitial] = useState("");
+  const [toggling, setToggling] = useState<string | null>(null);
+  const { setPublished } = useHomeContent();
 
   const totals = useMemo(() => {
     const live = campaigns.filter((c) => c.published);
@@ -77,6 +87,7 @@ function CampaignsAdminPage() {
   }, [campaigns]);
 
   const openNew = () => {
+    setInitial(JSON.stringify(blank()));
     setDraft(blank());
     setEditing(null);
     setCreating(true);
@@ -86,11 +97,24 @@ function CampaignsAdminPage() {
   const openEdit = (c: Campaign) => {
     // Strip the server-derived fields so only editable ones reach the form.
     const {
-      id, raisedOnline, donorsOnline, donationCount, lastDonationAt,
-      raised, donors, percent, remaining, acceptsDonations,
-      order, createdAt, updatedAt, ...rest
+      id,
+      raisedOnline,
+      donorsOnline,
+      donationCount,
+      lastDonationAt,
+      raised,
+      donors,
+      percent,
+      remaining,
+      acceptsDonations,
+      order,
+      createdAt,
+      updatedAt,
+      ...rest
     } = c;
-    setDraft(rest);
+    const d = { ...blank(), ...rest };
+    setInitial(JSON.stringify(d));
+    setDraft(d);
     setEditing(c);
     setCreating(false);
     setError(null);
@@ -105,6 +129,10 @@ function CampaignsAdminPage() {
   const save = async () => {
     if (!draft.title.trim()) return setError("A title is required.");
     if (!draft.goal || draft.goal <= 0) return setError("Set a fundraising goal above zero.");
+    const slug = slugify(draft.slug || draft.title);
+    if (campaigns.some((c) => c.slug === slug && c.id !== editing?.id)) {
+      return setError("Another campaign already uses this web address — change the slug.");
+    }
 
     const payload: CampaignInput = {
       ...draft,
@@ -116,24 +144,30 @@ function CampaignsAdminPage() {
 
     setBusy(true);
     setError(null);
-    try {
-      if (editing) await updateCampaign(editing.id, payload);
-      else await addCampaign(payload);
-      await refreshCampaigns();
-      close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the campaign.");
-    } finally {
-      setBusy(false);
-    }
+    const ok = editing ? await updateCampaign(editing.id, payload) : await addCampaign(payload);
+    setBusy(false);
+    if (!ok) return; // the toast explains why; the form keeps the user's work
+    await refreshCampaigns();
+    close();
   };
 
   const open = creating || editing !== null;
+  const dirty = open && JSON.stringify(draft) !== initial;
 
   return (
     <AdminShell
       title="Donation Campaigns"
       subtitle="What people can give to. Totals below are live from the donation ledger."
+      actions={
+        <>
+          <Btn variant="secondary" onClick={() => refreshCampaigns()}>
+            <RefreshCw style={{ width: 15, height: 15 }} /> Refresh totals
+          </Btn>
+          <Btn onClick={openNew}>
+            <Plus style={{ width: 16, height: 16 }} /> New campaign
+          </Btn>
+        </>
+      }
     >
       {/* Totals */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -143,30 +177,20 @@ function CampaignsAdminPage() {
         <Stat label="Supporters" value={String(totals.donors)} color="#D9732B" />
       </div>
 
-      <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-text/60">
-          Drag order controls how campaigns appear on the public donate page.
-        </p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => refreshCampaigns()}
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-semibold text-text/80 hover:bg-muted"
-          >
-            <RefreshCw style={{ width: 15, height: 15 }} /> Refresh totals
-          </button>
-          <button
-            type="button"
-            onClick={openNew}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5"
-          >
-            <Plus style={{ width: 16, height: 16 }} /> New campaign
-          </button>
-        </div>
-      </div>
+      <p className="mt-6 mb-3 text-sm text-text/60">
+        Use the arrows to set the order campaigns appear in on the public Donate page.
+      </p>
 
       {campaigns.length === 0 ? (
-        <Empty text="No campaigns yet — create your first one." />
+        <Empty
+          title="No campaigns yet"
+          text="A campaign is something people can donate to, like a wheelchair fund."
+          action={
+            <Btn onClick={openNew}>
+              <Plus style={{ width: 15, height: 15 }} /> Create your first campaign
+            </Btn>
+          }
+        />
       ) : (
         <div className="space-y-3">
           {campaigns.map((c, i) => (
@@ -215,13 +239,33 @@ function CampaignsAdminPage() {
                       <span>
                         online {rs(c.raisedOnline)} · offline {rs(c.raisedOffset)}
                       </span>
-                      <span>{c.donationCount} donation{c.donationCount === 1 ? "" : "s"}</span>
+                      <span>
+                        {c.donationCount} donation{c.donationCount === 1 ? "" : "s"}
+                      </span>
                     </div>
+                  </div>
+                  <div className="mt-3">
+                    <Switch
+                      checked={c.published}
+                      disabled={toggling === c.id}
+                      onChange={async (v) => {
+                        setToggling(c.id);
+                        await setPublished("campaigns", c.id, v);
+                        setToggling(null);
+                      }}
+                      label={
+                        c.published ? "Live on the Donate page" : "Draft — hidden from visitors"
+                      }
+                    />
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  <IconBtn label="Move up" disabled={i === 0} onClick={() => move("campaigns", c.id, -1)}>
+                  <IconBtn
+                    label="Move up"
+                    disabled={i === 0}
+                    onClick={() => move("campaigns", c.id, -1)}
+                  >
                     <ArrowUp style={{ width: 15, height: 15 }} />
                   </IconBtn>
                   <IconBtn
@@ -248,26 +292,18 @@ function CampaignsAdminPage() {
       <AdminModal
         open={open}
         onClose={close}
+        dirty={dirty}
         title={editing ? `Edit ${editing.title}` : "New campaign"}
         description="Raised totals are derived from the donation ledger and cannot be typed in directly."
         maxWidth="max-w-3xl"
         footer={
           <>
-            <button
-              type="button"
-              onClick={close}
-              className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-text/80 hover:bg-muted"
-            >
+            <Btn variant="secondary" onClick={close}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={busy}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-50"
-            >
-              {busy ? "Saving…" : editing ? "Save changes" : "Create campaign"}
-            </button>
+            </Btn>
+            <Btn onClick={save} busy={busy}>
+              {editing ? "Save changes" : "Create campaign"}
+            </Btn>
           </>
         }
       >
@@ -358,14 +394,18 @@ function CampaignsAdminPage() {
 
           {editing && (
             <div className="rounded-lg bg-muted/40 px-4 py-3 text-sm text-text/70">
-              Live from the ledger — <strong className="text-ink">{rs(editing.raisedOnline)}</strong> from{" "}
+              Live from the ledger —{" "}
+              <strong className="text-ink">{rs(editing.raisedOnline)}</strong> from{" "}
               <strong className="text-ink">{editing.donationCount}</strong> online donation
               {editing.donationCount === 1 ? "" : "s"}. Displayed total:{" "}
               <strong className="text-ink">{rs(editing.raised)}</strong>.
             </div>
           )}
 
-          <Field label="Cover image" hint="Leave empty to use the bundled stock photo for this slug.">
+          <Field
+            label="Cover image"
+            hint="Leave empty to use the bundled stock photo for this slug."
+          >
             <ImagePicker
               value={draft.image || campaignImages[draft.slug] || ""}
               onChange={(v) => setDraft((d) => ({ ...d, image: v }))}
@@ -380,23 +420,31 @@ function CampaignsAdminPage() {
               onChange={(e) => setDraft((d) => ({ ...d, desc: e.target.value }))}
             />
           </Field>
-          <Field label="Full description" hint="The main paragraph on the campaign page.">
-            <TextArea
-              rows={4}
+          <Field label="Full description" hint="The main text on the campaign page.">
+            <RichTextEditor
               value={draft.longDesc}
-              onChange={(e) => setDraft((d) => ({ ...d, longDesc: e.target.value }))}
+              onChange={(v) => setDraft((d) => ({ ...d, longDesc: v }))}
+              minHeight={160}
+              placeholder="Explain what the campaign funds and the difference it makes…"
             />
           </Field>
-          <Field label="Why this matters">
-            <TextArea
-              rows={3}
+          <Field
+            label="Why this matters"
+            hint="Shown in a highlighted box. Keep it short and powerful."
+          >
+            <RichTextEditor
+              simple
               value={draft.why}
-              onChange={(e) => setDraft((d) => ({ ...d, why: e.target.value }))}
+              onChange={(v) => setDraft((d) => ({ ...d, why: v }))}
+              minHeight={90}
             />
           </Field>
 
           {/* Giving tiers */}
-          <Field label="Giving tiers" hint="What each amount buys. Shown on the campaign page and the donate form.">
+          <Field
+            label="Giving tiers"
+            hint="What each amount buys. Shown on the campaign page and the donate form."
+          >
             <div className="space-y-2">
               {draft.tiers.map((t, i) => (
                 <div key={i} className="flex gap-2">
@@ -407,7 +455,9 @@ function CampaignsAdminPage() {
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
-                        tiers: d.tiers.map((x, j) => (j === i ? { ...x, amount: Number(e.target.value) } : x)),
+                        tiers: d.tiers.map((x, j) =>
+                          j === i ? { ...x, amount: Number(e.target.value) } : x,
+                        ),
                       }))
                     }
                     className="w-32 shrink-0"
@@ -418,14 +468,18 @@ function CampaignsAdminPage() {
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
-                        tiers: d.tiers.map((x, j) => (j === i ? { ...x, impact: e.target.value } : x)),
+                        tiers: d.tiers.map((x, j) =>
+                          j === i ? { ...x, impact: e.target.value } : x,
+                        ),
                       }))
                     }
                     placeholder="One fitted manual wheelchair"
                   />
                   <button
                     type="button"
-                    onClick={() => setDraft((d) => ({ ...d, tiers: d.tiers.filter((_, j) => j !== i) }))}
+                    onClick={() =>
+                      setDraft((d) => ({ ...d, tiers: d.tiers.filter((_, j) => j !== i) }))
+                    }
                     aria-label="Remove tier"
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-text/50 hover:bg-destructive/10 hover:text-destructive"
                   >
@@ -435,7 +489,9 @@ function CampaignsAdminPage() {
               ))}
               <button
                 type="button"
-                onClick={() => setDraft((d) => ({ ...d, tiers: [...d.tiers, { amount: 1000, impact: "" }] }))}
+                onClick={() =>
+                  setDraft((d) => ({ ...d, tiers: [...d.tiers, { amount: 1000, impact: "" }] }))
+                }
                 className="rounded-lg border border-dashed border-border px-3.5 py-2 text-sm font-semibold text-text/70 hover:bg-muted"
               >
                 + Add tier
@@ -454,7 +510,9 @@ function CampaignsAdminPage() {
                       onChange={(e) =>
                         setDraft((d) => ({
                           ...d,
-                          stories: d.stories.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
+                          stories: d.stories.map((x, j) =>
+                            j === i ? { ...x, name: e.target.value } : x,
+                          ),
                         }))
                       }
                       placeholder="Name"
@@ -464,7 +522,9 @@ function CampaignsAdminPage() {
                       onChange={(e) =>
                         setDraft((d) => ({
                           ...d,
-                          stories: d.stories.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)),
+                          stories: d.stories.map((x, j) =>
+                            j === i ? { ...x, role: e.target.value } : x,
+                          ),
                         }))
                       }
                       placeholder="Role"
@@ -476,14 +536,18 @@ function CampaignsAdminPage() {
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
-                        stories: d.stories.map((x, j) => (j === i ? { ...x, quote: e.target.value } : x)),
+                        stories: d.stories.map((x, j) =>
+                          j === i ? { ...x, quote: e.target.value } : x,
+                        ),
                       }))
                     }
                     placeholder="Quote"
                   />
                   <button
                     type="button"
-                    onClick={() => setDraft((d) => ({ ...d, stories: d.stories.filter((_, j) => j !== i) }))}
+                    onClick={() =>
+                      setDraft((d) => ({ ...d, stories: d.stories.filter((_, j) => j !== i) }))
+                    }
                     className="mt-2 text-xs font-semibold text-destructive"
                   >
                     Remove quote
@@ -493,7 +557,10 @@ function CampaignsAdminPage() {
               <button
                 type="button"
                 onClick={() =>
-                  setDraft((d) => ({ ...d, stories: [...d.stories, { name: "", role: "", quote: "" }] }))
+                  setDraft((d) => ({
+                    ...d,
+                    stories: [...d.stories, { name: "", role: "", quote: "" }],
+                  }))
                 }
                 className="rounded-lg border border-dashed border-border px-3.5 py-2 text-sm font-semibold text-text/70 hover:bg-muted"
               >
@@ -561,18 +628,15 @@ function CampaignsAdminPage() {
         open={del !== null}
         onClose={() => setDel(null)}
         onConfirm={async () => {
-          if (!del) return;
-          try {
-            await removeCampaign(del.id);
-            await refreshCampaigns();
-          } catch {
-            /* the API refuses when donations exist — surfaced in the console */
-          }
+          if (!del) return false;
+          const ok = await removeCampaign(del.id);
+          if (ok) await refreshCampaigns();
+          return ok;
         }}
         title={`Delete ${del?.title ?? "campaign"}?`}
         message={
           del && del.donationCount > 0
-            ? `This campaign holds ${del.donationCount} donation record(s). The server will refuse the delete to protect the financial trail — untick "Published" to archive it instead.`
+            ? `This campaign holds ${del.donationCount} donation record(s). The server will refuse the delete to protect the financial trail — switch it to Draft to hide it instead.`
             : "The campaign will be permanently removed. Donation records are always kept."
         }
       />
@@ -593,7 +657,13 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
   );
 }
 
-function Tag({ tone, children }: { tone: "accent" | "primary" | "muted"; children: React.ReactNode }) {
+function Tag({
+  tone,
+  children,
+}: {
+  tone: "accent" | "primary" | "muted";
+  children: React.ReactNode;
+}) {
   const cls = {
     accent: "bg-accent-light text-accent",
     primary: "bg-primary-pale text-primary",
@@ -628,7 +698,9 @@ function IconBtn({
       disabled={disabled}
       aria-label={label}
       className={`grid h-9 w-9 place-items-center rounded-lg text-text/50 transition-colors disabled:opacity-30 ${
-        destructive ? "hover:bg-destructive/10 hover:text-destructive" : "hover:bg-muted hover:text-ink"
+        destructive
+          ? "hover:bg-destructive/10 hover:text-destructive"
+          : "hover:bg-muted hover:text-ink"
       }`}
     >
       {children}

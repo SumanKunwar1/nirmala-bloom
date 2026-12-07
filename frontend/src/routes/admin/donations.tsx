@@ -15,7 +15,13 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Empty } from "@/components/admin/AdminCard";
-import { AdminModal, ConfirmDialog, Field, TextInput, TextArea } from "@/components/admin/AdminModal";
+import {
+  AdminModal,
+  ConfirmDialog,
+  Field,
+  TextInput,
+  TextArea,
+} from "@/components/admin/AdminModal";
 import { useHomeContent } from "@/lib/admin/context";
 import {
   useDonations,
@@ -89,7 +95,10 @@ function DonationsAdminPage() {
   const [adding, setAdding] = useState(false);
   const [review, setReview] = useState<Donation | null>(null);
 
-  const loadStats = () => getDonationStats().then(setStats).catch(() => {});
+  const loadStats = () =>
+    getDonationStats()
+      .then(setStats)
+      .catch(() => {});
   useEffect(() => {
     loadStats();
   }, [donations.length]);
@@ -167,8 +176,8 @@ function DonationsAdminPage() {
             <strong className="text-ink">
               {reviewCount} payment{reviewCount === 1 ? "" : "s"} need review
             </strong>{" "}
-            — the gateway reported money with no matching donation. Attribute them to the right donor and
-            campaign.
+            — the gateway reported money with no matching donation. Attribute them to the right
+            donor and campaign.
           </span>
         </button>
       )}
@@ -285,7 +294,9 @@ function DonationsAdminPage() {
                           {d.source === "manual" && " · offline"}
                         </div>
                         {d.receiptNo && (
-                          <div className="font-mono-stat text-[11px] text-text/40">{d.receiptNo}</div>
+                          <div className="font-mono-stat text-[11px] text-text/40">
+                            {d.receiptNo}
+                          </div>
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-text/75">{d.campaignTitle}</td>
@@ -338,7 +349,11 @@ function DonationsAdminPage() {
                               onClick={() =>
                                 resendDonationReceipt(d.id)
                                   .then((r) =>
-                                    flash(r.skipped ? "SMTP is off — receipt logged only." : "Receipt sent."),
+                                    flash(
+                                      r.skipped
+                                        ? "SMTP is off — receipt logged only."
+                                        : "Receipt sent.",
+                                    ),
                                   )
                                   .catch((err) => flash(err.message))
                               }
@@ -477,7 +492,14 @@ function DonationsAdminPage() {
       <ConfirmDialog
         open={del !== null}
         onClose={() => setDel(null)}
-        onConfirm={() => del && deleteDonation(del).then(loadStats)}
+        onConfirm={() =>
+          del
+            ? deleteDonation(del).then(() => {
+                loadStats();
+                flash("Donation record deleted.");
+              })
+            : true
+        }
         title="Delete donation record?"
         message="This permanently removes the record and adjusts campaign totals. Prefer marking it refunded if money actually moved."
       />
@@ -562,7 +584,10 @@ function AddDonationModal({
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Donor name">
-            <TextInput value={form.donor} onChange={(e) => setForm({ ...form, donor: e.target.value })} />
+            <TextInput
+              value={form.donor}
+              onChange={(e) => setForm({ ...form, donor: e.target.value })}
+            />
           </Field>
           <Field label="Email" hint="Needed to send a receipt">
             <TextInput
@@ -613,7 +638,10 @@ function AddDonationModal({
             </select>
           </Field>
           <Field label="Method">
-            <TextInput value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} />
+            <TextInput
+              value={form.method}
+              onChange={(e) => setForm({ ...form, method: e.target.value })}
+            />
           </Field>
         </div>
         <Field label="Note (optional)">
@@ -667,7 +695,10 @@ function ReviewModal({
         campaignSlug: slug,
         campaignTitle: campaign?.title ?? donation.campaignTitle,
       });
-      await clearDonationReview(donation.id, `Attributed by an admin on ${new Date().toDateString()}`);
+      await clearDonationReview(
+        donation.id,
+        `Attributed by an admin on ${new Date().toDateString()}`,
+      );
       await reloadDonations();
       onSaved();
       onClose();

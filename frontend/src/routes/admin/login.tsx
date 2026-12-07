@@ -2,18 +2,26 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import nirmalaLogo from "@/assets/nirmala-logo.png";
-import { DEMO_EMAIL, DEMO_PASSWORD, useAuth } from "@/lib/admin/context";
+import { useAuth } from "@/lib/admin/context";
 
 export const Route = createFileRoute("/admin/login")({
   head: () => ({
     meta: [{ title: "Sign in | Nirmala Admin" }, { name: "robots", content: "noindex" }],
   }),
+  // ?redirect=/admin/messages — where to go after signing in.
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const r = typeof search.redirect === "string" ? search.redirect : "";
+    // Only ever bounce back into the admin — never to another site.
+    return r.startsWith("/admin") && !r.startsWith("/admin/login") ? { redirect: r } : {};
+  },
   component: LoginPage,
 });
 
 function LoginPage() {
   const { login, isAuthed, ready } = useAuth();
   const navigate = useNavigate();
+  const { redirect } = Route.useSearch();
+  const target = redirect ?? "/admin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -22,8 +30,8 @@ function LoginPage() {
 
   // Already signed in? Skip the form.
   useEffect(() => {
-    if (ready && isAuthed) navigate({ to: "/admin" });
-  }, [ready, isAuthed, navigate]);
+    if (ready && isAuthed) navigate({ to: target });
+  }, [ready, isAuthed, navigate, target]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,14 +39,8 @@ function LoginPage() {
     setLoading(true);
     const res = await login(email, password);
     setLoading(false);
-    if (res.ok) navigate({ to: "/admin" });
+    if (res.ok) navigate({ to: target });
     else setError(res.error ?? "Sign in failed.");
-  };
-
-  const fillDemo = () => {
-    setEmail(DEMO_EMAIL);
-    setPassword(DEMO_PASSWORD);
-    setError(null);
   };
 
   return (
@@ -48,7 +50,11 @@ function LoginPage() {
         <div className="grain absolute inset-0" />
         <div className="relative z-10 flex h-full flex-col justify-between p-12 text-white">
           <div className="flex items-center gap-3">
-            <img src={nirmalaLogo} alt="" className="h-11 w-11 rounded-xl bg-white/10 object-contain p-1" />
+            <img
+              src={nirmalaLogo}
+              alt=""
+              className="h-11 w-11 rounded-xl bg-white/10 object-contain p-1"
+            />
             <span className="font-display text-lg font-bold">Nirmala Foundation</span>
           </div>
           <div className="max-w-md">
@@ -81,14 +87,18 @@ function LoginPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-ink">Email address</span>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-text/40" style={{ width: 18, height: 18 }} />
+                <Mail
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-text/40"
+                  style={{ width: 18, height: 18 }}
+                />
                 <input
                   type="email"
                   autoComplete="username"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@nirmala.org"
+                  placeholder="you@example.org"
+                  autoFocus
                   className="w-full rounded-lg border border-input bg-card py-2.5 pl-10 pr-3.5 text-sm text-ink outline-none transition-colors placeholder:text-text/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </div>
@@ -97,7 +107,10 @@ function LoginPage() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-ink">Password</span>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text/40" style={{ width: 18, height: 18 }} />
+                <Lock
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text/40"
+                  style={{ width: 18, height: 18 }}
+                />
                 <input
                   type={show ? "text" : "password"}
                   autoComplete="current-password"
@@ -113,7 +126,11 @@ function LoginPage() {
                   aria-label={show ? "Hide password" : "Show password"}
                   className="absolute right-2.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-text/50 hover:bg-muted hover:text-ink"
                 >
-                  {show ? <EyeOff style={{ width: 16, height: 16 }} /> : <Eye style={{ width: 16, height: 16 }} />}
+                  {show ? (
+                    <EyeOff style={{ width: 16, height: 16 }} />
+                  ) : (
+                    <Eye style={{ width: 16, height: 16 }} />
+                  )}
                 </button>
               </div>
             </label>
@@ -140,22 +157,18 @@ function LoginPage() {
             </button>
           </form>
 
-          {/* Demo hint (frontend-only) */}
-          <div className="mt-6 rounded-xl border border-border bg-muted/50 p-4 text-sm">
-            <div className="mb-1 font-semibold text-ink">Demo credentials</div>
-            <p className="text-text/70">
-              Email: <span className="font-mono-stat text-ink">{DEMO_EMAIL}</span>
-              <br />
-              Password: <span className="font-mono-stat text-ink">{DEMO_PASSWORD}</span>
-            </p>
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="mt-2.5 text-sm font-semibold text-primary underline underline-offset-4 hover:text-accent"
-            >
-              Fill in demo credentials
-            </button>
+          <div className="mt-6 rounded-xl border border-border bg-muted/50 p-4 text-sm text-text/70">
+            <div className="mb-1 font-semibold text-ink">Forgot your password?</div>
+            Ask another administrator to set a new one for you in{" "}
+            <span className="font-semibold text-ink">Settings → Team access</span>.
           </div>
+
+          <a
+            href="/"
+            className="mt-6 inline-block text-sm font-semibold text-text/60 underline-offset-4 hover:text-primary hover:underline"
+          >
+            ← Back to the website
+          </a>
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RichText } from "@/components/shared/RichText";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, ChevronRight, Heart, MapPin, Check, X, Expand } from "lucide-react";
@@ -286,9 +287,9 @@ function ProgramDetail() {
 
           <div className="lg:col-span-8">
             {p.body ? (
-              <div
+              <RichText
+                value={p.body}
                 className="rte-render rte-lead text-lg leading-[1.8] text-text/80 max-w-[68ch]"
-                dangerouslySetInnerHTML={{ __html: p.body }}
               />
             ) : (
               <p className="text-xl leading-relaxed text-ink max-w-[68ch]">{p.desc}</p>

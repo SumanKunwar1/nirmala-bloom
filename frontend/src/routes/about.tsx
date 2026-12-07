@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { RichText } from "@/components/shared/RichText";
 import { Award, ArrowRight, Heart } from "lucide-react";
 import { PageHero } from "@/components/shared/PageHero";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -103,9 +104,9 @@ function About() {
             <h2 className="display-2">
               The woman behind <span className="serif-em">the foundation.</span>
             </h2>
-            <div
+            <RichText
+              value={about.founderStory}
               className="rte-render rte-lead mt-10 text-lg leading-[1.8] text-text/80"
-              dangerouslySetInnerHTML={{ __html: about.founderStory }}
             />
             {about.founderHonours.length > 0 && (
               <div className="mt-12">

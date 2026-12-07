@@ -33,7 +33,8 @@ function ResourcesPage() {
   const filtered = resources.filter(
     (r) =>
       (tab === "All" || r.category === tab) &&
-      (r.title.toLowerCase().includes(q.toLowerCase()) || r.desc.toLowerCase().includes(q.toLowerCase())),
+      (r.title.toLowerCase().includes(q.toLowerCase()) ||
+        r.desc.toLowerCase().includes(q.toLowerCase())),
   );
 
   return (
@@ -77,7 +78,9 @@ function ResourcesPage() {
               key={t}
               onClick={() => setTab(t)}
               className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
-                tab === t ? "bg-primary text-white" : "bg-primary-pale text-primary hover:bg-primary/10"
+                tab === t
+                  ? "bg-primary text-white"
+                  : "bg-primary-pale text-primary hover:bg-primary/10"
               }`}
             >
               {t}
@@ -89,7 +92,7 @@ function ResourcesPage() {
             const color = categoryColors[r.category] ?? "#5B2C86";
             return (
               <article
-                key={r.title}
+                key={r.id ?? r.title}
                 className="group rounded-3xl border border-border bg-white p-6 flex gap-5 soft-shadow hover:soft-shadow-lg transition-shadow"
               >
                 <div
@@ -109,18 +112,27 @@ function ResourcesPage() {
                     {r.title}
                   </h3>
                   <p className="text-text/75 text-sm mt-2">{r.desc}</p>
-                  <button className="mt-4 inline-flex items-center gap-2 bg-primary text-white rounded-full px-5 py-2 text-sm font-semibold hover:-translate-y-0.5 transition-transform">
-                    Download PDF ↓
-                  </button>
+                  {r.url && r.url !== "#" ? (
+                    <a
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex items-center gap-2 bg-primary text-white rounded-full px-5 py-2 text-sm font-semibold hover:-translate-y-0.5 transition-transform"
+                    >
+                      {/\.pdf($|\?)/i.test(r.url) ? "Download PDF ↓" : "Open ↗"}
+                    </a>
+                  ) : (
+                    <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-muted px-5 py-2 text-sm font-semibold text-text/60">
+                      Coming soon
+                    </span>
+                  )}
                 </div>
               </article>
             );
           })}
         </div>
         {filtered.length === 0 && (
-          <div className="text-center py-16 text-text/55">
-            No publications match your search.
-          </div>
+          <div className="text-center py-16 text-text/55">No publications match your search.</div>
         )}
       </section>
     </>
