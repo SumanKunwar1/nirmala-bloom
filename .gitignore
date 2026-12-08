@@ -2,9 +2,11 @@
 node_modules/
 **/node_modules/
 
-# Env
+# Env — never commit real env files (secrets, machine-specific URLs)
 !.env.example
 !**/.env.example
+# Public build settings for the live site (no secrets — Vite inlines them)
+!frontend/.env.production
 
 # Build output
 dist/
